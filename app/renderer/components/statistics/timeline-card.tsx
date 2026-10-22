@@ -51,6 +51,34 @@ function formatDate(date: Date): string {
   });
 }
 
+function TooltipRow({
+  label,
+  value,
+  color,
+  indent = false,
+}: {
+  label: string;
+  value: number;
+  color?: string;
+  indent?: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 ${
+        indent ? "pl-3.5 text-muted-foreground" : ""
+      }`}
+    >
+      <span className="flex items-center gap-1.5">
+        {color && <span className={`size-2 shrink-0 rounded-full ${color}`} />}
+        {label}
+      </span>
+      <span className="whitespace-nowrap tabular-nums">
+        {formatDuration(value)}
+      </span>
+    </div>
+  );
+}
+
 export default function TimelineCard({
   events,
   activity,
@@ -77,9 +105,10 @@ export default function TimelineCard({
               startOffset: segment.start - date.getTime(),
               endOffset: segment.end - date.getTime(),
             })),
-            worked:
-              sumDuration(segments, "within") + sumDuration(segments, "over"),
+            within: sumDuration(segments, "within"),
             over: sumDuration(segments, "over"),
+            taken: sumDuration(segments, "taken"),
+            away: sumDuration(segments, "away"),
           };
         }),
     [events, activity, intervalMs, settings, weeksAgo],
@@ -112,8 +141,6 @@ export default function TimelineCard({
   const position = (offset: number) =>
     ((offset - rangeStart) / (rangeEnd - rangeStart)) * 100;
 
-  const worked = days.reduce((sum, day) => sum + day.worked, 0);
-  const over = days.reduce((sum, day) => sum + day.over, 0);
   const firstDay = startOfPeriod((weeksAgo + 1) * DAYS);
   const lastDay = startOfPeriod(weeksAgo * DAYS + 1);
 
@@ -147,10 +174,10 @@ export default function TimelineCard({
         </div>
 
         <div className="space-y-2">
-          {days.map(({ date, segments, over }) => (
+          {days.map(({ date, segments, within, over, taken, away }) => (
             <div
               key={date.toISOString()}
-              className="flex items-center gap-3 text-sm"
+              className="group relative flex items-center gap-3 text-sm"
             >
               <span className="w-10 text-muted-foreground">
                 {date.toLocaleDateString(undefined, { weekday: "short" })}
@@ -165,7 +192,6 @@ export default function TimelineCard({
                       width: `${position(segment.endOffset) - position(segment.startOffset)}%`,
                       minWidth: "2px",
                     }}
-                    title={`${legend.find(({ kind }) => kind === segment.kind)?.label}: ${formatTime(segment.start)} – ${formatTime(segment.end)}`}
                   />
                 ))}
               </div>
@@ -175,6 +201,51 @@ export default function TimelineCard({
               >
                 {over > 0 ? formatDuration(over) : "–"}
               </span>
+
+              <div className="pointer-events-none absolute top-full left-13 z-10 mt-1 hidden w-64 rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-md group-hover:block">
+                <div className="mb-2 font-medium">
+                  {date.toLocaleDateString(undefined, {
+                    weekday: "long",
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </div>
+                {segments.length === 0 ? (
+                  <div className="text-muted-foreground">
+                    No activity recorded
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    <TooltipRow label="Worked" value={within + over} />
+                    <TooltipRow
+                      label="Within interval"
+                      value={within}
+                      color={timelineColors.within}
+                      indent
+                    />
+                    <TooltipRow
+                      label="Overdue for a break"
+                      value={over}
+                      color={timelineColors.over}
+                      indent
+                    />
+                    <TooltipRow
+                      label="Breaks"
+                      value={taken}
+                      color={timelineColors.taken}
+                    />
+                    <TooltipRow
+                      label="Away"
+                      value={away}
+                      color={timelineColors.away}
+                    />
+                    <div className="pt-1 text-xs text-muted-foreground">
+                      {formatTime(segments[0].start)} –{" "}
+                      {formatTime(segments[segments.length - 1].end)}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           ))}
 
@@ -203,14 +274,6 @@ export default function TimelineCard({
             <span className="w-14" />
           </div>
         </div>
-
-        <p className="text-sm text-muted-foreground">
-          {worked === 0
-            ? "No activity recorded in this week."
-            : over > 0
-              ? `Worked ${formatDuration(worked)}, ${formatDuration(over)} of it more than ${formatDuration(intervalMs)} since your last break.`
-              : `Worked ${formatDuration(worked)}, always within your break interval.`}
-        </p>
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           {legend.map(({ kind, label }) => (
