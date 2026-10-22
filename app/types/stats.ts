@@ -13,3 +13,15 @@ export interface BreakEvent {
 }
 
 export const statsRetentionDayOptions = [7, 14, 30, 90, 180, 365];
+
+// A period of continuous keyboard or mouse activity
+export interface ActivitySession {
+  // Unix timestamps in milliseconds
+  start: number;
+  end: number;
+}
+
+export interface StatsData {
+  events: BreakEvent[];
+  activity: ActivitySession[];
+}

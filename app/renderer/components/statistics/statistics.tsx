@@ -16,7 +16,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
-import { BreakEvent, statsRetentionDayOptions } from "../../../types/stats";
+import { Settings } from "../../../types/settings";
+import { StatsData, statsRetentionDayOptions } from "../../../types/stats";
 import { toast } from "../../toaster";
 import SettingsCard from "../settings/settings-card";
 import {
@@ -25,27 +26,30 @@ import {
   getDailyBreakCounts,
   startOfPeriod,
 } from "./statistics-utils";
+import TimelineCard, { timelineColors } from "./timeline-card";
 
 const categories: {
   key: keyof BreakCounts;
   label: string;
   color: string;
 }[] = [
-  { key: "taken", label: "Taken", color: "bg-emerald-500" },
-  { key: "away", label: "Away", color: "bg-violet-500" },
+  { key: "taken", label: "Taken", color: timelineColors.taken },
+  { key: "away", label: "Away", color: timelineColors.away },
 ];
 
 const CHART_DAYS = 7;
 
 export default function Statistics() {
-  const [events, setEvents] = useState<BreakEvent[] | null>(null);
+  const [stats, setStats] = useState<StatsData | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [retentionDays, setRetentionDays] = useState<number | null>(null);
   const [period, setPeriod] = useState("7");
   const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
     (async () => {
-      setEvents((await ipcRenderer.invokeGetStats()) as BreakEvent[]);
+      setStats((await ipcRenderer.invokeGetStats()) as StatsData);
+      setSettings((await ipcRenderer.invokeGetSettings()) as Settings);
       setRetentionDays(await ipcRenderer.invokeGetStatsRetention());
     })();
   }, []);
@@ -53,19 +57,19 @@ export default function Statistics() {
   const counts = useMemo(
     () =>
       countBreakEvents(
-        events ?? [],
+        stats?.events ?? [],
         // Stored events are already limited to the retention period
         period === "all" ? new Date(0) : startOfPeriod(Number(period)),
       ),
-    [events, period],
+    [stats, period],
   );
 
   const daily = useMemo(
-    () => getDailyBreakCounts(events ?? [], CHART_DAYS),
-    [events],
+    () => getDailyBreakCounts(stats?.events ?? [], CHART_DAYS),
+    [stats],
   );
 
-  if (events === null || retentionDays === null) {
+  if (stats === null || settings === null || retentionDays === null) {
     return null;
   }
 
@@ -78,7 +82,7 @@ export default function Statistics() {
 
   const handleClear = async () => {
     await ipcRenderer.invokeClearStats();
-    setEvents([]);
+    setStats({ events: [], activity: [] });
     setConfirmClear(false);
     toast("Statistics cleared");
   };
@@ -88,7 +92,7 @@ export default function Statistics() {
     await ipcRenderer.invokeSetStatsRetention(days);
     setRetentionDays(days);
     // Changing the retention period can delete older events
-    setEvents((await ipcRenderer.invokeGetStats()) as BreakEvent[]);
+    setStats((await ipcRenderer.invokeGetStats()) as StatsData);
   };
 
   return (
@@ -130,6 +134,13 @@ export default function Statistics() {
             </div>
           </div>
         </SettingsCard>
+
+        <TimelineCard
+          events={stats.events}
+          activity={stats.activity}
+          intervalMs={settings.breakFrequencySeconds * 1000}
+          retentionDays={retentionDays}
+        />
 
         <SettingsCard title="Last 7 days">
           <div className="space-y-2">
@@ -193,7 +204,9 @@ export default function Statistics() {
             <Button
               variant="outline"
               onClick={() => setConfirmClear(true)}
-              disabled={events.length === 0}
+              disabled={
+                stats.events.length === 0 && stats.activity.length === 0
+              }
             >
               Clear statistics
             </Button>

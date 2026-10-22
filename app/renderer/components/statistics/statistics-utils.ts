@@ -1,4 +1,8 @@
-import { BreakEvent, BreakEventType } from "../../../types/stats";
+import {
+  ActivitySession,
+  BreakEvent,
+  BreakEventType,
+} from "../../../types/stats";
 
 export interface BreakCounts {
   taken: number;
@@ -59,4 +63,106 @@ export function getDailyBreakCounts(
     result.push({ date, counts: countBreakEvents(events, date, next) });
   }
   return result;
+}
+
+export type TimelineKind = "within" | "over" | "taken" | "away";
+
+export interface TimelineSegment {
+  kind: TimelineKind;
+  // Unix timestamps in milliseconds
+  start: number;
+  end: number;
+}
+
+export function endOfDay(date: Date): Date {
+  const end = startOfDay(date);
+  end.setDate(end.getDate() + 1);
+  return end;
+}
+
+// Splits a day into time worked within the break interval, time worked past
+// it, and breaks. The interval restarts after every break and every time the
+// user comes back from being idle, locked or asleep.
+export function getTimeline(
+  events: BreakEvent[],
+  activity: ActivitySession[],
+  day: Date,
+  intervalMs: number,
+): TimelineSegment[] {
+  const dayStart = startOfDay(day).getTime();
+  const dayEnd = endOfDay(day).getTime();
+  const overlapsDay = ({ start, end }: { start: number; end: number }) =>
+    end >= dayStart && start < dayEnd;
+
+  const breaks = events
+    .filter(
+      (event) =>
+        event.type === BreakEventType.Completed ||
+        event.type === BreakEventType.Away,
+    )
+    .map((event) => ({
+      kind: (event.type === BreakEventType.Completed
+        ? "taken"
+        : "away") as TimelineKind,
+      start: event.timestamp - (event.durationMs ?? 0),
+      end: event.timestamp,
+    }))
+    .sort((a, b) => a.start - b.start);
+
+  const segments: TimelineSegment[] = [];
+
+  const addWork = (start: number, end: number, sessionStart: number) => {
+    const lastReset = breaks.reduce(
+      (latest, b) => (b.end <= start ? Math.max(latest, b.end) : latest),
+      sessionStart,
+    );
+    const limit = lastReset + intervalMs;
+    if (start < limit) {
+      segments.push({ kind: "within", start, end: Math.min(end, limit) });
+    }
+    if (end > limit) {
+      segments.push({ kind: "over", start: Math.max(start, limit), end });
+    }
+  };
+
+  for (const session of [...activity].sort((a, b) => a.start - b.start)) {
+    if (!overlapsDay(session)) continue;
+
+    // Breaks are cut out of the time worked
+    let cursor = session.start;
+    for (const b of breaks) {
+      if (b.end <= cursor || b.start >= session.end) continue;
+      if (b.start > cursor) addWork(cursor, b.start, session.start);
+      cursor = Math.max(cursor, b.end);
+    }
+    if (cursor < session.end) addWork(cursor, session.end, session.start);
+  }
+
+  segments.push(...breaks);
+
+  return segments
+    .filter(overlapsDay)
+    .map((segment) => ({
+      ...segment,
+      start: Math.max(segment.start, dayStart),
+      end: Math.min(segment.end, dayEnd),
+    }))
+    .sort((a, b) => a.start - b.start);
+}
+
+export function sumDuration(
+  segments: TimelineSegment[],
+  kind: TimelineKind,
+): number {
+  return segments
+    .filter((segment) => segment.kind === kind)
+    .reduce((sum, { start, end }) => sum + end - start, 0);
+}
+
+export function formatDuration(ms: number): string {
+  const totalMinutes = Math.round(ms / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes}m`;
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
 }

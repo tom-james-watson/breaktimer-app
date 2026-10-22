@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain, IpcMainInvokeEvent, screen } from "electron";
 import log from "electron-log";
 import { IpcChannel } from "../../types/ipc";
 import { Settings, SoundType } from "../../types/settings";
-import { BreakEvent } from "../../types/stats";
+import { StatsData } from "../../types/stats";
 import {
   completeBreakTracking,
   getAllowPostpone,
@@ -14,7 +14,7 @@ import {
 } from "./breaks";
 import {
   clearBreakEvents,
-  getBreakEvents,
+  getStats,
   getRetentionDays,
   setRetentionDays,
 } from "./stats";
@@ -96,9 +96,9 @@ ipcMain.handle(
   },
 );
 
-ipcMain.handle(IpcChannel.StatsGet, (): BreakEvent[] => {
+ipcMain.handle(IpcChannel.StatsGet, (): StatsData => {
   log.info(IpcChannel.StatsGet);
-  return getBreakEvents();
+  return getStats();
 });
 
 ipcMain.handle(IpcChannel.StatsRetentionGet, (): number => {

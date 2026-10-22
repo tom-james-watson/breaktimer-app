@@ -3,7 +3,9 @@ import { BreakEvent, BreakEventType } from "../../../types/stats";
 import {
   countBreakEvents,
   getDailyBreakCounts,
+  getTimeline,
   startOfPeriod,
+  sumDuration,
 } from "./statistics-utils";
 
 const now = new Date(2026, 9, 21, 15, 0);
@@ -40,5 +42,65 @@ describe("getDailyBreakCounts", () => {
     expect(daily.map((d) => d.date.getDate())).toEqual([19, 20, 21]);
     expect(daily.map((d) => d.counts.taken)).toEqual([1, 0, 1]);
     expect(daily.map((d) => d.counts.away)).toEqual([0, 1, 1]);
+  });
+});
+
+describe("getTimeline", () => {
+  const min = 60 * 1000;
+  const t = (hour: number, minute = 0) =>
+    new Date(2026, 9, 21, hour, minute).getTime();
+  const simplify = (segments: ReturnType<typeof getTimeline>) =>
+    segments.map(({ kind, start, end }) => [kind, start, end]);
+
+  it("marks work past the break interval as over until the next break", () => {
+    const segments = getTimeline(
+      [
+        {
+          type: BreakEventType.Completed,
+          timestamp: t(10, 30),
+          durationMs: 5 * min,
+        },
+      ],
+      [{ start: t(9), end: t(11, 30) }],
+      now,
+      55 * min,
+    );
+
+    expect(simplify(segments)).toEqual([
+      ["within", t(9), t(9, 55)],
+      ["over", t(9, 55), t(10, 25)],
+      ["taken", t(10, 25), t(10, 30)],
+      ["within", t(10, 30), t(11, 25)],
+      ["over", t(11, 25), t(11, 30)],
+    ]);
+  });
+
+  it("restarts the interval after time away", () => {
+    const segments = getTimeline(
+      [{ type: BreakEventType.Away, timestamp: t(10), durationMs: 30 * min }],
+      [
+        { start: t(9), end: t(9, 30) },
+        { start: t(10), end: t(10, 50) },
+      ],
+      now,
+      55 * min,
+    );
+
+    expect(sumDuration(segments, "over")).toBe(0);
+    expect(sumDuration(segments, "away")).toBe(30 * min);
+  });
+
+  it("clips sessions to the selected day", () => {
+    const segments = getTimeline(
+      [],
+      [{ start: t(0) - 30 * min, end: t(0) + 90 * min }],
+      now,
+      55 * min,
+    );
+
+    expect(simplify(segments)).toEqual([
+      ["within", t(0), t(0, 25)],
+      ["over", t(0, 25), t(1, 30)],
+    ]);
   });
 });

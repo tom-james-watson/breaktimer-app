@@ -2,6 +2,7 @@ import { app, shell } from "electron";
 import electronDebug from "electron-debug";
 import log from "electron-log";
 import { autoUpdater } from "electron-updater";
+import { initActivity } from "./lib/activity";
 import { setAutoLauch } from "./lib/auto-launch";
 import { initBreaks } from "./lib/breaks";
 import "./lib/ipc";
@@ -146,6 +147,7 @@ app.on("ready", async () => {
 
   initBreaks();
   initStats();
+  initActivity();
   initTray();
   createSoundsWindow();
 
