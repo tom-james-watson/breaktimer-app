@@ -4,6 +4,7 @@ import { BreakEvent, BreakEventType } from "../../../types/stats";
 import {
   countBreakEvents,
   getDailyBreakCounts,
+  getMaxBreaks,
   getTimeline,
   isWorkday,
   startOfPeriod,
@@ -122,5 +123,21 @@ describe("isWorkday", () => {
   it("treats every day as a workday when working hours are off", () => {
     const settings = { ...defaultSettings, workingHoursEnabled: false };
     expect(isWorkday(sunday, settings)).toBe(true);
+  });
+});
+
+describe("getMaxBreaks", () => {
+  const friday = new Date(2026, 9, 23);
+  const saturday = new Date(2026, 9, 24);
+
+  it("fits one break interval plus break length into the working hours", () => {
+    const settings = {
+      ...defaultSettings,
+      breakFrequencySeconds: 55 * 60,
+      breakLengthSeconds: 5 * 60,
+    };
+    // Default working hours are 09:00-18:00, so 9 one-hour cycles
+    expect(getMaxBreaks(friday, settings)).toBe(9);
+    expect(getMaxBreaks(saturday, settings)).toBe(0);
   });
 });

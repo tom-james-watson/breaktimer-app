@@ -132,7 +132,7 @@ export default function TimelineCard({
           </Button>
           <span className="text-sm font-medium">
             {weeksAgo === 0
-              ? "Last 7 days"
+              ? "Last week"
               : `${formatDate(firstDay)} – ${formatDate(lastDay)}`}
           </span>
           <Button
@@ -206,7 +206,7 @@ export default function TimelineCard({
 
         <p className="text-sm text-muted-foreground">
           {worked === 0
-            ? "No activity recorded in these 7 days."
+            ? "No activity recorded in this week."
             : over > 0
               ? `Worked ${formatDuration(worked)}, ${formatDuration(over)} of it more than ${formatDuration(intervalMs)} since your last break.`
               : `Worked ${formatDuration(worked)}, always within your break interval.`}

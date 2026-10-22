@@ -33,6 +33,26 @@ export function isWorkday(date: Date, settings: Settings): boolean {
   return settings[daysConfig[(date.getDay() + 6) % 7].key].enabled;
 }
 
+// The most breaks BreakTimer could prompt for on a day: one per break interval
+// plus break length within that day's working hours
+export function getMaxBreaks(date: Date, settings: Settings): number {
+  let workingSeconds = 24 * 60 * 60;
+  if (settings.workingHoursEnabled) {
+    const { enabled, ranges } =
+      settings[daysConfig[(date.getDay() + 6) % 7].key];
+    workingSeconds = enabled
+      ? ranges.reduce(
+          (sum, { fromMinutes, toMinutes }) =>
+            sum + (toMinutes - fromMinutes) * 60,
+          0,
+        )
+      : 0;
+  }
+  const cycleSeconds =
+    settings.breakFrequencySeconds + settings.breakLengthSeconds;
+  return cycleSeconds > 0 ? Math.floor(workingSeconds / cycleSeconds) : 0;
+}
+
 export function startOfDay(date: Date): Date {
   const start = new Date(date);
   start.setHours(0, 0, 0, 0);

@@ -24,6 +24,7 @@ import {
   BreakCounts,
   countBreakEvents,
   getDailyBreakCounts,
+  getMaxBreaks,
   isWorkday,
   startOfPeriod,
 } from "./statistics-utils";
@@ -77,8 +78,10 @@ export default function Statistics() {
     return null;
   }
 
+  // Scaled to a full workday of breaks, so a full bar means no missed breaks
   const maxDailyTotal = Math.max(
     1,
+    ...daily.map(({ date }) => getMaxBreaks(date, settings)),
     ...daily.map(({ counts }) =>
       categories.reduce((sum, { key }) => sum + counts[key], 0),
     ),
@@ -115,7 +118,7 @@ export default function Statistics() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="1">Today</SelectItem>
-                <SelectItem value="7">Last 7 days</SelectItem>
+                <SelectItem value="7">Last week</SelectItem>
                 <SelectItem value="all">All recorded</SelectItem>
               </SelectContent>
             </Select>
@@ -146,7 +149,7 @@ export default function Statistics() {
           retentionDays={retentionDays}
         />
 
-        <SettingsCard title="Last 7 days">
+        <SettingsCard title="Last week">
           <div className="space-y-2">
             {daily.map(({ date, counts }) => {
               const total = categories.reduce(
