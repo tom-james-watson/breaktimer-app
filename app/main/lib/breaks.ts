@@ -91,7 +91,6 @@ export function completeBreakTracking(breakDurationMs: number): void {
       )}s] [required=${settings.breakLengthSeconds}s]`,
     );
   } else {
-    recordBreakEvent(BreakEventType.EndedEarly, breakDurationMs);
     log.info(
       `Break too short [duration=${Math.round(
         breakDurationMs / 1000,
@@ -227,9 +226,6 @@ export function postponeBreak(action = "snoozed"): void {
   postponedCount++;
   havingBreak = false;
   log.info(`Break ${action} [count=${postponedCount}]`);
-  recordBreakEvent(
-    action === "skipped" ? BreakEventType.Skipped : BreakEventType.Snoozed,
-  );
 
   if (action === "skipped") {
     log.info("Creating break with normal frequency");

@@ -1,8 +1,5 @@
 export enum BreakEventType {
   Completed = "COMPLETED",
-  EndedEarly = "ENDED_EARLY",
-  Skipped = "SKIPPED",
-  Snoozed = "SNOOZED",
   // Break auto-detected because the user was idle or the computer was asleep
   Away = "AWAY",
 }

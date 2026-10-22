@@ -1,10 +1,7 @@
 import { BreakEvent, BreakEventType } from "../../../types/stats";
 
 export interface BreakCounts {
-  completed: number;
-  endedEarly: number;
-  skipped: number;
-  snoozed: number;
+  taken: number;
   away: number;
 }
 
@@ -13,19 +10,11 @@ export interface DailyBreakCounts {
   counts: BreakCounts;
 }
 
-const emptyCounts = (): BreakCounts => ({
-  completed: 0,
-  endedEarly: 0,
-  skipped: 0,
-  snoozed: 0,
-  away: 0,
-});
+const emptyCounts = (): BreakCounts => ({ taken: 0, away: 0 });
 
-const countKeys: Record<BreakEventType, keyof BreakCounts> = {
-  [BreakEventType.Completed]: "completed",
-  [BreakEventType.EndedEarly]: "endedEarly",
-  [BreakEventType.Skipped]: "skipped",
-  [BreakEventType.Snoozed]: "snoozed",
+// Events of types that are no longer recorded have no key and are ignored
+const countKeys: Record<string, keyof BreakCounts | undefined> = {
+  [BreakEventType.Completed]: "taken",
   [BreakEventType.Away]: "away",
 };
 
@@ -55,13 +44,6 @@ export function countBreakEvents(
     if (key) counts[key]++;
   }
   return counts;
-}
-
-// Only breaks that BreakTimer prompted for count towards the rate. Snoozed
-// breaks come back later, and away breaks were never prompted.
-export function getCompletionRate(counts: BreakCounts): number | null {
-  const total = counts.completed + counts.endedEarly + counts.skipped;
-  return total === 0 ? null : counts.completed / total;
 }
 
 export function getDailyBreakCounts(

@@ -104,7 +104,7 @@ export function createStatisticsWindow(): void {
     width: Math.min(680, workArea.width),
     minWidth: 580,
     height: Math.min(
-      900 + (process.platform === "win32" ? 40 : 0),
+      840 + (process.platform === "win32" ? 40 : 0),
       workArea.height,
     ),
     minHeight: 500 + (process.platform === "win32" ? 40 : 0),

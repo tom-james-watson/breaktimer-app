@@ -22,7 +22,6 @@ import SettingsCard from "../settings/settings-card";
 import {
   BreakCounts,
   countBreakEvents,
-  getCompletionRate,
   getDailyBreakCounts,
   startOfPeriod,
 } from "./statistics-utils";
@@ -32,10 +31,7 @@ const categories: {
   label: string;
   color: string;
 }[] = [
-  { key: "completed", label: "Taken", color: "bg-emerald-500" },
-  { key: "endedEarly", label: "Cut short", color: "bg-amber-400" },
-  { key: "skipped", label: "Skipped", color: "bg-rose-500" },
-  { key: "snoozed", label: "Snoozed", color: "bg-sky-500" },
+  { key: "taken", label: "Taken", color: "bg-emerald-500" },
   { key: "away", label: "Away", color: "bg-violet-500" },
 ];
 
@@ -73,7 +69,6 @@ export default function Statistics() {
     return null;
   }
 
-  const completionRate = getCompletionRate(counts);
   const maxDailyTotal = Math.max(
     1,
     ...daily.map(({ counts }) =>
@@ -117,7 +112,7 @@ export default function Statistics() {
               </SelectContent>
             </Select>
 
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {categories.map(({ key, label, color }) => (
                 <div
                   key={key}
@@ -133,12 +128,6 @@ export default function Statistics() {
                 </div>
               ))}
             </div>
-
-            <p className="text-sm text-muted-foreground">
-              {completionRate === null
-                ? "No breaks recorded in this period yet."
-                : `You took ${Math.round(completionRate * 100)}% of the breaks you were prompted for.`}
-            </p>
           </div>
         </SettingsCard>
 

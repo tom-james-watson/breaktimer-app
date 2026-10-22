@@ -12,8 +12,8 @@ describe("filterExpiredEvents", () => {
 
     const events = [
       { type: BreakEventType.Completed, timestamp: now - 31 * day },
-      { type: BreakEventType.Skipped, timestamp: now - 30 * day },
-      { type: BreakEventType.Snoozed, timestamp: now - day },
+      { type: BreakEventType.Away, timestamp: now - 30 * day },
+      { type: BreakEventType.Completed, timestamp: now - day },
     ];
 
     expect(filterExpiredEvents(events, 30, now)).toEqual(events.slice(1));
