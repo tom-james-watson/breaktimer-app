@@ -1,11 +1,13 @@
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Settings } from "../../../types/settings";
 import { ActivitySession, BreakEvent } from "../../../types/stats";
 import SettingsCard from "../settings/settings-card";
 import {
   formatDuration,
   getTimeline,
+  isWorkday,
   startOfPeriod,
   sumDuration,
   TimelineKind,
@@ -14,7 +16,7 @@ import {
 interface TimelineCardProps {
   events: BreakEvent[];
   activity: ActivitySession[];
-  intervalMs: number;
+  settings: Settings;
   retentionDays: number;
 }
 
@@ -52,31 +54,35 @@ function formatDate(date: Date): string {
 export default function TimelineCard({
   events,
   activity,
-  intervalMs,
+  settings,
   retentionDays,
 }: TimelineCardProps) {
   const [weeksAgo, setWeeksAgo] = useState(0);
+  const intervalMs = settings.breakFrequencySeconds * 1000;
 
   // Oldest day first, like the bar chart
   const days = useMemo(
     () =>
-      Array.from({ length: DAYS }, (_, i) => {
-        const date = startOfPeriod((weeksAgo + 1) * DAYS - i);
-        const segments = getTimeline(events, activity, date, intervalMs);
-        return {
-          date,
-          // Offsets from the start of the day, so all days share one axis
-          segments: segments.map((segment) => ({
-            ...segment,
-            startOffset: segment.start - date.getTime(),
-            endOffset: segment.end - date.getTime(),
-          })),
-          worked:
-            sumDuration(segments, "within") + sumDuration(segments, "over"),
-          over: sumDuration(segments, "over"),
-        };
-      }),
-    [events, activity, intervalMs, weeksAgo],
+      Array.from({ length: DAYS }, (_, i) =>
+        startOfPeriod((weeksAgo + 1) * DAYS - i),
+      )
+        .filter((date) => isWorkday(date, settings))
+        .map((date) => {
+          const segments = getTimeline(events, activity, date, intervalMs);
+          return {
+            date,
+            // Offsets from the start of the day, so all days share one axis
+            segments: segments.map((segment) => ({
+              ...segment,
+              startOffset: segment.start - date.getTime(),
+              endOffset: segment.end - date.getTime(),
+            })),
+            worked:
+              sumDuration(segments, "within") + sumDuration(segments, "over"),
+            over: sumDuration(segments, "over"),
+          };
+        }),
+    [events, activity, intervalMs, settings, weeksAgo],
   );
 
   const allSegments = days.flatMap(({ segments }) => segments);
@@ -108,8 +114,8 @@ export default function TimelineCard({
 
   const worked = days.reduce((sum, day) => sum + day.worked, 0);
   const over = days.reduce((sum, day) => sum + day.over, 0);
-  const firstDay = days[0].date;
-  const lastDay = days[DAYS - 1].date;
+  const firstDay = startOfPeriod((weeksAgo + 1) * DAYS);
+  const lastDay = startOfPeriod(weeksAgo * DAYS + 1);
 
   return (
     <SettingsCard title="Timeline">

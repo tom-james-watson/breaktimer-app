@@ -1,3 +1,4 @@
+import { daysConfig, Settings } from "../../../types/settings";
 import {
   ActivitySession,
   BreakEvent,
@@ -21,6 +22,16 @@ const countKeys: Record<string, keyof BreakCounts | undefined> = {
   [BreakEventType.Completed]: "taken",
   [BreakEventType.Away]: "away",
 };
+
+// Days switched off in the working hours settings. Every day is a workday when
+// working hours are disabled.
+export function isWorkday(date: Date, settings: Settings): boolean {
+  if (!settings.workingHoursEnabled) {
+    return true;
+  }
+  // daysConfig starts on Monday, getDay() on Sunday
+  return settings[daysConfig[(date.getDay() + 6) % 7].key].enabled;
+}
 
 export function startOfDay(date: Date): Date {
   const start = new Date(date);

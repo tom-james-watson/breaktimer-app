@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { defaultSettings } from "../../../types/settings";
 import { BreakEvent, BreakEventType } from "../../../types/stats";
 import {
   countBreakEvents,
   getDailyBreakCounts,
   getTimeline,
+  isWorkday,
   startOfPeriod,
   sumDuration,
 } from "./statistics-utils";
@@ -102,5 +104,23 @@ describe("getTimeline", () => {
       ["within", t(0), t(0, 25)],
       ["over", t(0, 25), t(1, 30)],
     ]);
+  });
+});
+
+describe("isWorkday", () => {
+  // 24 and 25 October 2026 are a Saturday and a Sunday
+  const friday = new Date(2026, 9, 23);
+  const saturday = new Date(2026, 9, 24);
+  const sunday = new Date(2026, 9, 25);
+
+  it("follows the days enabled in working hours", () => {
+    expect(isWorkday(friday, defaultSettings)).toBe(true);
+    expect(isWorkday(saturday, defaultSettings)).toBe(false);
+    expect(isWorkday(sunday, defaultSettings)).toBe(false);
+  });
+
+  it("treats every day as a workday when working hours are off", () => {
+    const settings = { ...defaultSettings, workingHoursEnabled: false };
+    expect(isWorkday(sunday, settings)).toBe(true);
   });
 });

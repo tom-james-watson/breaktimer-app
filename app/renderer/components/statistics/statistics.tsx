@@ -24,6 +24,7 @@ import {
   BreakCounts,
   countBreakEvents,
   getDailyBreakCounts,
+  isWorkday,
   startOfPeriod,
 } from "./statistics-utils";
 import TimelineCard, { timelineColors } from "./timeline-card";
@@ -65,8 +66,11 @@ export default function Statistics() {
   );
 
   const daily = useMemo(
-    () => getDailyBreakCounts(stats?.events ?? [], CHART_DAYS),
-    [stats],
+    () =>
+      getDailyBreakCounts(stats?.events ?? [], CHART_DAYS).filter(
+        ({ date }) => settings !== null && isWorkday(date, settings),
+      ),
+    [stats, settings],
   );
 
   if (stats === null || settings === null || retentionDays === null) {
@@ -138,7 +142,7 @@ export default function Statistics() {
         <TimelineCard
           events={stats.events}
           activity={stats.activity}
-          intervalMs={settings.breakFrequencySeconds * 1000}
+          settings={settings}
           retentionDays={retentionDays}
         />
 
