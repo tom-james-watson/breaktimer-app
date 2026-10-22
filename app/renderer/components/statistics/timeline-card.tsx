@@ -32,22 +32,20 @@ const legend: { kind: TimelineKind; label: string }[] = [
   { kind: "away", label: "Away" },
 ];
 
+const DAYS = 7;
 const HOUR_MS = 60 * 60 * 1000;
-
-function dayLabel(daysAgo: number, date: Date): string {
-  if (daysAgo === 0) return "Today";
-  if (daysAgo === 1) return "Yesterday";
-  return date.toLocaleDateString(undefined, {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function formatTime(ms: number): string {
   return new Date(ms).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
+  });
+}
+
+function formatDate(date: Date): string {
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
   });
 }
 
@@ -57,22 +55,46 @@ export default function TimelineCard({
   intervalMs,
   retentionDays,
 }: TimelineCardProps) {
-  const [daysAgo, setDaysAgo] = useState(0);
-  const day = startOfPeriod(daysAgo + 1);
+  const [weeksAgo, setWeeksAgo] = useState(0);
 
-  const segments = useMemo(
-    () => getTimeline(events, activity, startOfPeriod(daysAgo + 1), intervalMs),
-    [events, activity, daysAgo, intervalMs],
+  // Oldest day first, like the bar chart
+  const days = useMemo(
+    () =>
+      Array.from({ length: DAYS }, (_, i) => {
+        const date = startOfPeriod((weeksAgo + 1) * DAYS - i);
+        const segments = getTimeline(events, activity, date, intervalMs);
+        return {
+          date,
+          // Offsets from the start of the day, so all days share one axis
+          segments: segments.map((segment) => ({
+            ...segment,
+            startOffset: segment.start - date.getTime(),
+            endOffset: segment.end - date.getTime(),
+          })),
+          worked:
+            sumDuration(segments, "within") + sumDuration(segments, "over"),
+          over: sumDuration(segments, "over"),
+        };
+      }),
+    [events, activity, intervalMs, weeksAgo],
   );
 
-  // Show whole hours around the recorded time
+  const allSegments = days.flatMap(({ segments }) => segments);
+
+  // Whole hours around the earliest start and latest end of the week
   const rangeStart =
-    segments.length > 0
-      ? new Date(segments[0].start).setMinutes(0, 0, 0)
-      : day.getTime();
-  const lastEnd = Math.max(...segments.map(({ end }) => end), rangeStart);
+    allSegments.length > 0
+      ? Math.floor(
+          Math.min(...allSegments.map(({ startOffset }) => startOffset)) /
+            HOUR_MS,
+        ) * HOUR_MS
+      : 9 * HOUR_MS;
   const rangeEnd = Math.max(
-    rangeStart + Math.ceil((lastEnd - rangeStart) / HOUR_MS) * HOUR_MS,
+    allSegments.length > 0
+      ? Math.ceil(
+          Math.max(...allSegments.map(({ endOffset }) => endOffset)) / HOUR_MS,
+        ) * HOUR_MS
+      : 17 * HOUR_MS,
     rangeStart + HOUR_MS,
   );
   const rangeHours = (rangeEnd - rangeStart) / HOUR_MS;
@@ -81,88 +103,108 @@ export default function TimelineCard({
     { length: Math.floor(rangeHours / labelStep) + 1 },
     (_, i) => rangeStart + i * labelStep * HOUR_MS,
   );
-  const position = (ms: number) =>
-    ((ms - rangeStart) / (rangeEnd - rangeStart)) * 100;
+  const position = (offset: number) =>
+    ((offset - rangeStart) / (rangeEnd - rangeStart)) * 100;
 
-  const worked =
-    sumDuration(segments, "within") + sumDuration(segments, "over");
-  const over = sumDuration(segments, "over");
+  const worked = days.reduce((sum, day) => sum + day.worked, 0);
+  const over = days.reduce((sum, day) => sum + day.over, 0);
+  const firstDay = days[0].date;
+  const lastDay = days[DAYS - 1].date;
 
   return (
-    <SettingsCard title="Daily timeline">
+    <SettingsCard title="Timeline">
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <Button
             variant="outline"
             size="icon"
-            onClick={() => setDaysAgo(daysAgo + 1)}
-            disabled={daysAgo >= retentionDays - 1}
-            aria-label="Previous day"
+            onClick={() => setWeeksAgo(weeksAgo + 1)}
+            disabled={(weeksAgo + 1) * DAYS >= retentionDays}
+            aria-label="Previous week"
           >
             <ChevronLeft />
           </Button>
-          <span className="text-sm font-medium">{dayLabel(daysAgo, day)}</span>
+          <span className="text-sm font-medium">
+            {weeksAgo === 0
+              ? "Last 7 days"
+              : `${formatDate(firstDay)} – ${formatDate(lastDay)}`}
+          </span>
           <Button
             variant="outline"
             size="icon"
-            onClick={() => setDaysAgo(daysAgo - 1)}
-            disabled={daysAgo === 0}
-            aria-label="Next day"
+            onClick={() => setWeeksAgo(weeksAgo - 1)}
+            disabled={weeksAgo === 0}
+            aria-label="Next week"
           >
             <ChevronRight />
           </Button>
         </div>
 
-        {segments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No activity recorded on this day.
-          </p>
-        ) : (
-          <>
-            <div>
-              <div className="relative h-8 overflow-hidden rounded-sm bg-muted">
+        <div className="space-y-2">
+          {days.map(({ date, segments, over }) => (
+            <div
+              key={date.toISOString()}
+              className="flex items-center gap-3 text-sm"
+            >
+              <span className="w-10 text-muted-foreground">
+                {date.toLocaleDateString(undefined, { weekday: "short" })}
+              </span>
+              <div className="relative h-5 flex-1 overflow-hidden rounded-sm bg-muted">
                 {segments.map((segment) => (
                   <div
                     key={`${segment.kind}-${segment.start}`}
                     className={`absolute inset-y-0 ${timelineColors[segment.kind]}`}
                     style={{
-                      left: `${position(segment.start)}%`,
-                      width: `${position(segment.end) - position(segment.start)}%`,
+                      left: `${position(segment.startOffset)}%`,
+                      width: `${position(segment.endOffset) - position(segment.startOffset)}%`,
                       minWidth: "2px",
                     }}
                     title={`${legend.find(({ kind }) => kind === segment.kind)?.label}: ${formatTime(segment.start)} – ${formatTime(segment.end)}`}
                   />
                 ))}
               </div>
-              <div className="relative mt-1 h-4 text-xs text-muted-foreground">
-                {hourLabels.map((ms, i) => (
-                  <span
-                    key={ms}
-                    className={`absolute whitespace-nowrap ${
-                      i === 0
-                        ? ""
-                        : i === hourLabels.length - 1 && position(ms) >= 100
-                          ? "-translate-x-full"
-                          : "-translate-x-1/2"
-                    }`}
-                    style={{ left: `${position(ms)}%` }}
-                  >
-                    {new Date(ms).toLocaleTimeString(undefined, {
-                      hour: "numeric",
-                    })}
-                  </span>
-                ))}
-              </div>
+              <span
+                className="w-14 text-right tabular-nums text-muted-foreground"
+                title="Time worked past your break interval"
+              >
+                {over > 0 ? formatDuration(over) : "–"}
+              </span>
             </div>
+          ))}
 
-            <p className="text-sm text-muted-foreground">
-              Worked {formatDuration(worked)}
-              {over > 0
-                ? `, ${formatDuration(over)} of it more than ${formatDuration(intervalMs)} since your last break.`
-                : ", always within your break interval."}
-            </p>
-          </>
-        )}
+          <div className="flex gap-3">
+            <span className="w-10" />
+            <div className="relative h-4 flex-1 text-xs text-muted-foreground">
+              {hourLabels.map((offset, i) => (
+                <span
+                  key={offset}
+                  className={`absolute whitespace-nowrap ${
+                    i === 0
+                      ? ""
+                      : i === hourLabels.length - 1 && position(offset) >= 100
+                        ? "-translate-x-full"
+                        : "-translate-x-1/2"
+                  }`}
+                  style={{ left: `${position(offset)}%` }}
+                >
+                  {new Date(firstDay.getTime() + offset).toLocaleTimeString(
+                    undefined,
+                    { hour: "numeric" },
+                  )}
+                </span>
+              ))}
+            </div>
+            <span className="w-14" />
+          </div>
+        </div>
+
+        <p className="text-sm text-muted-foreground">
+          {worked === 0
+            ? "No activity recorded in these 7 days."
+            : over > 0
+              ? `Worked ${formatDuration(worked)}, ${formatDuration(over)} of it more than ${formatDuration(intervalMs)} since your last break.`
+              : `Worked ${formatDuration(worked)}, always within your break interval.`}
+        </p>
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           {legend.map(({ kind, label }) => (
