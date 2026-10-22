@@ -135,7 +135,7 @@ describe("away breaks", () => {
     breaks.initBreaks(harness.powerMonitor);
     vi.advanceTimersByTime(1000);
     vi.setSystemTime(to);
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(2000);
   }
 
   it("records a suspension within working hours", async () => {
@@ -157,6 +157,36 @@ describe("away breaks", () => {
     vi.advanceTimersByTime(1000);
 
     expect(awayCalls()).toHaveLength(1);
+  });
+
+  it("records a locked screen once it is unlocked", async () => {
+    vi.setSystemTime(monday(10));
+    const breaks = await import("./breaks.js");
+    breaks.initBreaks(harness.powerMonitor);
+    vi.advanceTimersByTime(1000);
+
+    harness.getSystemIdleState.mockReturnValue("locked");
+    vi.advanceTimersByTime(20 * 60 * 1000);
+    expect(awayCalls()).toHaveLength(0);
+
+    harness.getSystemIdleState.mockReturnValue("active");
+    vi.advanceTimersByTime(1000);
+
+    expect(awayCalls()).toHaveLength(1);
+    expect(awayCalls()[0][1]).toBeGreaterThanOrEqual(19 * 60 * 1000);
+  });
+
+  it("records waking to a locked screen once", async () => {
+    harness.getSystemIdleState.mockReturnValue("locked");
+    await suspendBetween(monday(10), monday(10, 30));
+    vi.advanceTimersByTime(5 * 60 * 1000);
+    expect(awayCalls()).toHaveLength(0);
+
+    harness.getSystemIdleState.mockReturnValue("active");
+    vi.advanceTimersByTime(1000);
+
+    expect(awayCalls()).toHaveLength(1);
+    expect(awayCalls()[0][1]).toBeGreaterThanOrEqual(35 * 60 * 1000);
   });
 
   it("ignores time away that started before working hours", async () => {

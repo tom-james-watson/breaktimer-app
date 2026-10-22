@@ -34,6 +34,11 @@ let havingBreak = false;
 let postponedCount = 0;
 let idleStart: Date | null = null;
 let lockStart: Date | null = null;
+// Start of time away (locked or asleep) that is recorded once the user is back
+let awayStart: Date | null = null;
+// End of the last time away that was handled, so overlapping idle and lock
+// periods are only counted once
+let lastAwayEnd: Date | null = null;
 let lastTick: Date | null = null;
 let startedFromTray = false;
 
@@ -103,12 +108,16 @@ export function completeBreakTracking(breakDurationMs: number): void {
 
 // Only count time away that started and ended within working hours on the same
 // day, so that evenings, nights and weekends don't show up as breaks.
-function recordAwayBreak(awayStart: Date): void {
+function recordAwayBreak(from: Date): void {
   const settings = getSettings();
-  const start = moment(awayStart);
+  const start = moment(from);
   const end = moment();
 
+  const overlapsHandled = lastAwayEnd !== null && from < lastAwayEnd;
+  lastAwayEnd = end.toDate();
+
   if (
+    overlapsHandled ||
     !start.isSame(end, "day") ||
     !checkInWorkingHoursAt(start, settings) ||
     !checkInWorkingHoursAt(end, settings)
@@ -117,6 +126,12 @@ function recordAwayBreak(awayStart: Date): void {
   }
 
   recordBreakEvent(BreakEventType.Away, end.diff(start));
+}
+
+function markAway(start: Date): void {
+  if (!awayStart || start < awayStart) {
+    awayStart = start;
+  }
 }
 
 function zeroPad(n: number) {
@@ -337,6 +352,11 @@ export function checkIdle(): boolean {
 
   lockStart = null;
 
+  if (awayStart) {
+    recordAwayBreak(awayStart);
+    awayStart = null;
+  }
+
   if (!settings.idleResetEnabled) {
     return false;
   }
@@ -404,8 +424,9 @@ function tick(): void {
       // notification, so just reset the break
       lockStart = null;
       breakTime = null;
+      // Recorded once the user is back, which may be after unlocking
       if (lastTick) {
-        recordAwayBreak(lastTick);
+        markAway(lastTick);
       }
       resetTimeSinceLastBreak("Break auto-detected via system suspension");
     } else if (
@@ -416,6 +437,7 @@ function tick(): void {
       // The computer has been locked for longer than the break period. In this
       // case, it's not particularly helpful to show an idle reset
       // notification, so unset idle start
+      markAway(idleStart ?? lockStart);
       idleStart = null;
       lockStart = null;
     } else if (secondsSinceLastTick > getIdleResetSeconds()) {
