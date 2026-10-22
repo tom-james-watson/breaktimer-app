@@ -22,11 +22,9 @@ import { toast } from "../../toaster";
 import SettingsCard from "../settings/settings-card";
 import {
   BreakCounts,
-  countBreakEvents,
   getDailyBreakCounts,
   getMaxBreaks,
   isWorkday,
-  startOfPeriod,
 } from "./statistics-utils";
 import TimelineCard, { timelineColors } from "./timeline-card";
 
@@ -45,7 +43,6 @@ export default function Statistics() {
   const [stats, setStats] = useState<StatsData | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [retentionDays, setRetentionDays] = useState<number | null>(null);
-  const [period, setPeriod] = useState("7");
   const [confirmClear, setConfirmClear] = useState(false);
 
   useEffect(() => {
@@ -55,16 +52,6 @@ export default function Statistics() {
       setRetentionDays(await ipcRenderer.invokeGetStatsRetention());
     })();
   }, []);
-
-  const counts = useMemo(
-    () =>
-      countBreakEvents(
-        stats?.events ?? [],
-        // Stored events are already limited to the retention period
-        period === "all" ? new Date(0) : startOfPeriod(Number(period)),
-      ),
-    [stats, period],
-  );
 
   const daily = useMemo(
     () =>
@@ -110,38 +97,6 @@ export default function Statistics() {
         </nav>
       </div>
       <div className="flex-1 overflow-auto p-6 min-h-0 space-y-8">
-        <SettingsCard title="Overview">
-          <div className="space-y-4">
-            <Select value={period} onValueChange={setPeriod}>
-              <SelectTrigger className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="1">Today</SelectItem>
-                <SelectItem value="7">Last week</SelectItem>
-                <SelectItem value="all">All recorded</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <div className="grid grid-cols-2 gap-2">
-              {categories.map(({ key, label, color }) => (
-                <div
-                  key={key}
-                  className="rounded-md border border-border px-2.5 py-3"
-                >
-                  <div className="flex items-center gap-1.5 whitespace-nowrap text-sm text-muted-foreground">
-                    <span className={`size-2 shrink-0 rounded-full ${color}`} />
-                    {label}
-                  </div>
-                  <div className="text-2xl font-semibold tabular-nums">
-                    {counts[key]}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </SettingsCard>
-
         <TimelineCard
           events={stats.events}
           activity={stats.activity}
@@ -164,17 +119,19 @@ export default function Statistics() {
                   <span className="w-10 text-muted-foreground">
                     {date.toLocaleDateString(undefined, { weekday: "short" })}
                   </span>
-                  <div className="flex h-4 flex-1 overflow-hidden rounded-sm bg-muted">
+                  <div className="flex h-5 flex-1 overflow-hidden rounded-sm bg-muted">
                     {categories.map(({ key, label, color }) =>
                       counts[key] > 0 ? (
                         <div
                           key={key}
-                          className={color}
+                          className={`${color} flex items-center justify-center text-xs font-medium tabular-nums text-white`}
                           style={{
                             width: `${(counts[key] / maxDailyTotal) * 100}%`,
                           }}
                           title={`${label}: ${counts[key]}`}
-                        />
+                        >
+                          {counts[key]}
+                        </div>
                       ) : null,
                     )}
                   </div>
@@ -182,6 +139,14 @@ export default function Statistics() {
                 </div>
               );
             })}
+          </div>
+          <div className="mt-4 flex gap-4 text-sm text-muted-foreground">
+            {categories.map(({ key, label, color }) => (
+              <span key={key} className="flex items-center gap-1.5">
+                <span className={`size-2 shrink-0 rounded-full ${color}`} />
+                {label}
+              </span>
+            ))}
           </div>
         </SettingsCard>
 
