@@ -77,6 +77,21 @@ describe("getTimeline", () => {
     ]);
   });
 
+  it("ignores work before the workday when timing the break interval", () => {
+    const segments = getTimeline(
+      [],
+      [{ start: t(7), end: t(10) }],
+      now,
+      55 * min,
+      [{ start: t(9), end: t(18) }],
+    );
+
+    expect(simplify(segments)).toEqual([
+      ["within", t(9), t(9, 55)],
+      ["over", t(9, 55), t(10)],
+    ]);
+  });
+
   it("marks work past the break interval as over until the next break", () => {
     const segments = getTimeline(
       [

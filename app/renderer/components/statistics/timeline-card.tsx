@@ -102,7 +102,7 @@ export default function TimelineCard({
             activity,
             date,
             intervalMs,
-            workingRanges,
+            settings.workingHoursEnabled ? workingRanges : undefined,
           );
           return {
             date,

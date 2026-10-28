@@ -113,8 +113,8 @@ export function endOfDay(date: Date): Date {
 
 // Splits a day into time worked within the break interval, time worked past
 // it, and breaks. The interval restarts after every break and every time the
-// user comes back from being idle, locked or asleep. Only the time within
-// `ranges` (usually the day's working hours) is kept.
+// user comes back from being idle, locked or asleep. When `ranges` (the day's
+// working hours) are given, only the time within them is kept.
 export function getTimeline(
   events: BreakEvent[],
   activity: ActivitySession[],
@@ -124,8 +124,6 @@ export function getTimeline(
 ): TimelineSegment[] {
   const dayStart = startOfDay(day).getTime();
   const dayEnd = endOfDay(day).getTime();
-  const overlapsDay = ({ start, end }: { start: number; end: number }) =>
-    end >= dayStart && start < dayEnd;
 
   const breaks = events
     .filter(
@@ -158,9 +156,27 @@ export function getTimeline(
     }
   };
 
-  for (const session of [...activity].sort((a, b) => a.start - b.start)) {
-    if (!overlapsDay(session)) continue;
+  const keep = ranges ?? [{ start: dayStart, end: dayEnd }];
 
+  // Activity outside working hours doesn't count towards the break interval,
+  // so the interval starts again at the start of each range. Without ranges,
+  // sessions keep their real start so the interval carries over midnight.
+  const sessions = activity
+    .flatMap((session) =>
+      keep
+        .filter(({ start, end }) => session.end > start && session.start < end)
+        .map(({ start, end }) =>
+          ranges
+            ? {
+                start: Math.max(session.start, start),
+                end: Math.min(session.end, end),
+              }
+            : session,
+        ),
+    )
+    .sort((a, b) => a.start - b.start);
+
+  for (const session of sessions) {
     // Breaks are cut out of the time worked
     let cursor = session.start;
     for (const b of breaks) {
@@ -175,7 +191,7 @@ export function getTimeline(
 
   return segments
     .flatMap((segment) =>
-      (ranges ?? [{ start: dayStart, end: dayEnd }])
+      keep
         .filter(({ start, end }) => segment.end > start && segment.start < end)
         .map(({ start, end }) => ({
           ...segment,
