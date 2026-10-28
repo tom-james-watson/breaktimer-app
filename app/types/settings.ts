@@ -144,3 +144,35 @@ export const daysConfig: DayConfig[] = [
   { key: "workingHoursSaturday", label: "Saturday" },
   { key: "workingHoursSunday", label: "Sunday" },
 ];
+
+// A day's working hours as Unix timestamp ranges in milliseconds. The whole day
+// when working hours are disabled, and none on a day that is switched off.
+export function getWorkingRanges(
+  date: Date,
+  settings: Settings,
+): { start: number; end: number }[] {
+  const at = (minutes: number) => {
+    const time = new Date(date);
+    time.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
+    return time.getTime();
+  };
+
+  if (!settings.workingHoursEnabled) {
+    return [{ start: at(0), end: at(24 * 60) }];
+  }
+
+  // daysConfig starts on Monday, getDay() on Sunday
+  const { enabled, ranges } = settings[daysConfig[(date.getDay() + 6) % 7].key];
+  return enabled
+    ? ranges.map(({ fromMinutes, toMinutes }) => ({
+        start: at(fromMinutes),
+        end: at(toMinutes),
+      }))
+    : [];
+}
+
+export function isInWorkingHours(time: number, settings: Settings): boolean {
+  return getWorkingRanges(new Date(time), settings).some(
+    ({ start, end }) => time >= start && time <= end,
+  );
+}

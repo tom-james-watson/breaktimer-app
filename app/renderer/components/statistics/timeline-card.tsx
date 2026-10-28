@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Settings } from "../../../types/settings";
+import { getWorkingRanges, Settings } from "../../../types/settings";
 import { ActivitySession, BreakEvent } from "../../../types/stats";
 import SettingsCard from "../settings/settings-card";
 import {
@@ -88,17 +88,31 @@ export default function TimelineCard({
   const [weeksAgo, setWeeksAgo] = useState(0);
   const intervalMs = settings.breakFrequencySeconds * 1000;
 
-  // Oldest day first, like the bar chart
+  // Most recent day first, like the bar chart
   const days = useMemo(
     () =>
       Array.from({ length: DAYS }, (_, i) =>
-        startOfPeriod((weeksAgo + 1) * DAYS - i),
+        startOfPeriod(weeksAgo * DAYS + 1 + i),
       )
         .filter((date) => isWorkday(date, settings))
         .map((date) => {
-          const segments = getTimeline(events, activity, date, intervalMs);
+          const workingRanges = getWorkingRanges(date, settings);
+          const segments = getTimeline(
+            events,
+            activity,
+            date,
+            intervalMs,
+            workingRanges,
+          );
           return {
             date,
+            // Working hours stay on the axis even on days without activity
+            workingOffsets: settings.workingHoursEnabled
+              ? workingRanges.flatMap(({ start, end }) => [
+                  start - date.getTime(),
+                  end - date.getTime(),
+                ])
+              : [],
             // Offsets from the start of the day, so all days share one axis
             segments: segments.map((segment) => ({
               ...segment,
@@ -114,21 +128,22 @@ export default function TimelineCard({
     [events, activity, intervalMs, settings, weeksAgo],
   );
 
-  const allSegments = days.flatMap(({ segments }) => segments);
+  const offsets = days.flatMap(({ segments, workingOffsets }) => [
+    ...workingOffsets,
+    ...segments.flatMap(({ startOffset, endOffset }) => [
+      startOffset,
+      endOffset,
+    ]),
+  ]);
 
-  // Whole hours around the earliest start and latest end of the week
+  // Whole hours around the week's working hours and activity
   const rangeStart =
-    allSegments.length > 0
-      ? Math.floor(
-          Math.min(...allSegments.map(({ startOffset }) => startOffset)) /
-            HOUR_MS,
-        ) * HOUR_MS
+    offsets.length > 0
+      ? Math.floor(Math.min(...offsets) / HOUR_MS) * HOUR_MS
       : 9 * HOUR_MS;
   const rangeEnd = Math.max(
-    allSegments.length > 0
-      ? Math.ceil(
-          Math.max(...allSegments.map(({ endOffset }) => endOffset)) / HOUR_MS,
-        ) * HOUR_MS
+    offsets.length > 0
+      ? Math.ceil(Math.max(...offsets) / HOUR_MS) * HOUR_MS
       : 17 * HOUR_MS,
     rangeStart + HOUR_MS,
   );

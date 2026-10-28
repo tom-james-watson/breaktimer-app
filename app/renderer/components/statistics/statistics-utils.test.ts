@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { defaultSettings } from "../../../types/settings";
+import {
+  defaultSettings,
+  getWorkingRanges,
+  isInWorkingHours,
+} from "../../../types/settings";
 import { BreakEvent, BreakEventType } from "../../../types/stats";
 import {
   countBreakEvents,
@@ -54,6 +58,24 @@ describe("getTimeline", () => {
     new Date(2026, 9, 21, hour, minute).getTime();
   const simplify = (segments: ReturnType<typeof getTimeline>) =>
     segments.map(({ kind, start, end }) => [kind, start, end]);
+
+  it("keeps only the time within the given ranges", () => {
+    const segments = getTimeline(
+      [],
+      [{ start: t(8), end: t(19) }],
+      now,
+      24 * 60 * min,
+      [
+        { start: t(9), end: t(12) },
+        { start: t(13), end: t(18) },
+      ],
+    );
+
+    expect(simplify(segments)).toEqual([
+      ["within", t(9), t(12)],
+      ["within", t(13), t(18)],
+    ]);
+  });
 
   it("marks work past the break interval as over until the next break", () => {
     const segments = getTimeline(
@@ -139,5 +161,29 @@ describe("getMaxBreaks", () => {
     // Default working hours are 09:00-18:00, so 9 one-hour cycles
     expect(getMaxBreaks(friday, settings)).toBe(9);
     expect(getMaxBreaks(saturday, settings)).toBe(0);
+  });
+});
+
+describe("working hours", () => {
+  // Wednesday, with the default 9:00–18:00 working hours
+  const day = new Date(2026, 9, 21);
+
+  it("returns the day's working hours", () => {
+    expect(getWorkingRanges(day, defaultSettings)).toEqual([
+      { start: at(21, 9), end: at(21, 18) },
+    ]);
+    expect(getWorkingRanges(new Date(2026, 9, 24), defaultSettings)).toEqual(
+      [],
+    );
+    expect(
+      getWorkingRanges(day, { ...defaultSettings, workingHoursEnabled: false }),
+    ).toEqual([{ start: at(21, 0), end: at(22, 0) }]);
+  });
+
+  it("checks whether a time is within working hours", () => {
+    expect(isInWorkingHours(at(21, 9), defaultSettings)).toBe(true);
+    expect(isInWorkingHours(at(21, 8), defaultSettings)).toBe(false);
+    expect(isInWorkingHours(at(21, 19), defaultSettings)).toBe(false);
+    expect(isInWorkingHours(at(24, 12), defaultSettings)).toBe(false);
   });
 });

@@ -113,12 +113,14 @@ export function endOfDay(date: Date): Date {
 
 // Splits a day into time worked within the break interval, time worked past
 // it, and breaks. The interval restarts after every break and every time the
-// user comes back from being idle, locked or asleep.
+// user comes back from being idle, locked or asleep. Only the time within
+// `ranges` (usually the day's working hours) is kept.
 export function getTimeline(
   events: BreakEvent[],
   activity: ActivitySession[],
   day: Date,
   intervalMs: number,
+  ranges?: { start: number; end: number }[],
 ): TimelineSegment[] {
   const dayStart = startOfDay(day).getTime();
   const dayEnd = endOfDay(day).getTime();
@@ -172,12 +174,15 @@ export function getTimeline(
   segments.push(...breaks);
 
   return segments
-    .filter(overlapsDay)
-    .map((segment) => ({
-      ...segment,
-      start: Math.max(segment.start, dayStart),
-      end: Math.min(segment.end, dayEnd),
-    }))
+    .flatMap((segment) =>
+      (ranges ?? [{ start: dayStart, end: dayEnd }])
+        .filter(({ start, end }) => segment.end > start && segment.start < end)
+        .map(({ start, end }) => ({
+          ...segment,
+          start: Math.max(segment.start, start),
+          end: Math.min(segment.end, end),
+        })),
+    )
     .sort((a, b) => a.start - b.start);
 }
 

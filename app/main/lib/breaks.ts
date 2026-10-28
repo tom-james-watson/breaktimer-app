@@ -89,7 +89,10 @@ export function completeBreakTracking(breakDurationMs: number): void {
   const halfRequiredDuration = requiredDurationMs / 2;
 
   if (breakDurationMs >= halfRequiredDuration) {
-    recordBreakEvent(BreakEventType.Completed, breakDurationMs);
+    // Breaks started from the tray can fall outside working hours
+    if (checkInWorkingHours()) {
+      recordBreakEvent(BreakEventType.Completed, breakDurationMs);
+    }
     markBreakCompleted(
       `Break completed [duration=${Math.round(
         breakDurationMs / 1000,
@@ -274,7 +277,9 @@ function doBreak(): void {
         settings.breakSoundVolume,
       );
     }
-    recordBreakEvent(BreakEventType.Completed);
+    if (checkInWorkingHours()) {
+      recordBreakEvent(BreakEventType.Completed);
+    }
     markBreakCompleted("Break completed [type=notification]");
     havingBreak = false;
     scheduleNextBreak();

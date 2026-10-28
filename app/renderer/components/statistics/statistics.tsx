@@ -16,7 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useEffect, useMemo, useState } from "react";
-import { Settings } from "../../../types/settings";
+import { isInWorkingHours, Settings } from "../../../types/settings";
 import { StatsData, statsRetentionDayOptions } from "../../../types/stats";
 import { toast } from "../../toaster";
 import SettingsCard from "../settings/settings-card";
@@ -53,13 +53,18 @@ export default function Statistics() {
     })();
   }, []);
 
-  const daily = useMemo(
-    () =>
-      getDailyBreakCounts(stats?.events ?? [], CHART_DAYS).filter(
-        ({ date }) => settings !== null && isWorkday(date, settings),
-      ),
-    [stats, settings],
-  );
+  // Most recent day first, counting only breaks within working hours
+  const daily = useMemo(() => {
+    if (stats === null || settings === null) {
+      return [];
+    }
+    const events = stats.events.filter(({ timestamp }) =>
+      isInWorkingHours(timestamp, settings),
+    );
+    return getDailyBreakCounts(events, CHART_DAYS)
+      .filter(({ date }) => isWorkday(date, settings))
+      .reverse();
+  }, [stats, settings]);
 
   if (stats === null || settings === null || retentionDays === null) {
     return null;
