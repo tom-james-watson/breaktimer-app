@@ -164,9 +164,10 @@ export function getWorkingRanges(
   // daysConfig starts on Monday, getDay() on Sunday
   const { enabled, ranges } = settings[daysConfig[(date.getDay() + 6) % 7].key];
   return enabled
-    ? ranges.map(({ fromMinutes, toMinutes }) => ({
-        start: at(fromMinutes),
-        end: at(toMinutes),
+    ? // Ranges saved past midnight by older versions end with the day
+      ranges.map(({ fromMinutes, toMinutes }) => ({
+        start: at(Math.min(fromMinutes, 24 * 60)),
+        end: at(Math.min(toMinutes, 24 * 60)),
       }))
     : [];
 }

@@ -53,13 +53,16 @@ export default function Statistics() {
     })();
   }, []);
 
-  // Most recent day first, counting only breaks within working hours
+  // Most recent day first, counting only breaks that started and ended within
+  // working hours
   const daily = useMemo(() => {
     if (stats === null || settings === null) {
       return [];
     }
-    const events = stats.events.filter(({ timestamp }) =>
-      isInWorkingHours(timestamp, settings),
+    const events = stats.events.filter(
+      ({ timestamp, durationMs }) =>
+        isInWorkingHours(timestamp - (durationMs ?? 0), settings) &&
+        isInWorkingHours(timestamp, settings),
     );
     return getDailyBreakCounts(events, CHART_DAYS)
       .filter(({ date }) => isWorkday(date, settings))

@@ -201,4 +201,17 @@ describe("working hours", () => {
     expect(isInWorkingHours(at(21, 19), defaultSettings)).toBe(false);
     expect(isInWorkingHours(at(24, 12), defaultSettings)).toBe(false);
   });
+
+  it("ends ranges saved past midnight with the day", () => {
+    const settings = {
+      ...defaultSettings,
+      workingHoursWednesday: {
+        enabled: true,
+        ranges: [{ fromMinutes: 7 * 60, toMinutes: 24 * 60 + 29 }],
+      },
+    };
+    expect(getWorkingRanges(day, settings)).toEqual([
+      { start: at(21, 7), end: at(22, 0) },
+    ]);
+  });
 });
