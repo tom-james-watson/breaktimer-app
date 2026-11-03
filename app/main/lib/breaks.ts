@@ -12,6 +12,7 @@ import {
 import { BreakEventType } from "../../types/stats";
 import { sendIpc } from "./ipc";
 import { showNotification } from "./notifications";
+import { isDisplaySleepPrevented } from "./presence";
 import { recordBreakEvent } from "./stats";
 import { getSettings } from "./store";
 import { buildTray } from "./tray";
@@ -366,7 +367,8 @@ export function checkIdle(): boolean {
     return false;
   }
 
-  return state === IdleState.Idle;
+  // Watching a video call or a video without touching anything isn't idle
+  return state === IdleState.Idle && !isDisplaySleepPrevented();
 }
 
 export function isHavingBreak(): boolean {

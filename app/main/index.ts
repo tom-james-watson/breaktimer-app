@@ -5,6 +5,7 @@ import { autoUpdater } from "electron-updater";
 import { initActivity } from "./lib/activity";
 import { setAutoLauch } from "./lib/auto-launch";
 import { initBreaks } from "./lib/breaks";
+import { initPresence } from "./lib/presence";
 import "./lib/ipc";
 import { showNotification } from "./lib/notifications";
 import { initStats } from "./lib/stats";
@@ -145,6 +146,7 @@ app.on("ready", async () => {
     // App has been initialized before, don't show settings automatically
   }
 
+  initPresence();
   initBreaks();
   initStats();
   initActivity();

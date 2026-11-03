@@ -12,6 +12,7 @@ const harness = vi.hoisted(() => ({
   buildTray: vi.fn(),
   createBreakWindows: vi.fn(),
   getSystemIdleState: vi.fn<PowerMonitor["getSystemIdleState"]>(() => "active"),
+  isDisplaySleepPrevented: vi.fn(() => false),
   recordBreakEvent: vi.fn(),
   powerMonitor: {} as Pick<PowerMonitor, "getSystemIdleState">,
   settings: {} as Settings,
@@ -21,6 +22,9 @@ vi.mock("electron", () => ({}));
 vi.mock("electron-log", () => ({ default: { info: vi.fn() } }));
 vi.mock("./ipc", () => ({ sendIpc: vi.fn() }));
 vi.mock("./notifications", () => ({ showNotification: vi.fn() }));
+vi.mock("./presence", () => ({
+  isDisplaySleepPrevented: harness.isDisplaySleepPrevented,
+}));
 vi.mock("./stats", () => ({ recordBreakEvent: harness.recordBreakEvent }));
 vi.mock("./store", () => ({ getSettings: () => harness.settings }));
 vi.mock("./tray", () => ({ buildTray: harness.buildTray }));
@@ -115,6 +119,7 @@ describe("away breaks", () => {
     vi.resetModules();
     vi.clearAllMocks();
     harness.getSystemIdleState.mockReturnValue("active");
+    harness.isDisplaySleepPrevented.mockReturnValue(false);
     harness.powerMonitor = {
       getSystemIdleState: harness.getSystemIdleState,
     };
@@ -157,6 +162,22 @@ describe("away breaks", () => {
     vi.advanceTimersByTime(1000);
 
     expect(awayCalls()).toHaveLength(1);
+  });
+
+  it("does not count idle time while an app keeps the display awake", async () => {
+    vi.setSystemTime(monday(10));
+    const breaks = await import("./breaks.js");
+    breaks.initBreaks(harness.powerMonitor);
+    vi.advanceTimersByTime(1000);
+
+    harness.isDisplaySleepPrevented.mockReturnValue(true);
+    harness.getSystemIdleState.mockReturnValue("idle");
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    harness.getSystemIdleState.mockReturnValue("active");
+    harness.isDisplaySleepPrevented.mockReturnValue(false);
+    vi.advanceTimersByTime(1000);
+
+    expect(awayCalls()).toHaveLength(0);
   });
 
   it("records a locked screen once it is unlocked", async () => {

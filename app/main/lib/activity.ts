@@ -1,6 +1,7 @@
 import type { PowerMonitor } from "electron";
 import { isInWorkingHours } from "../../types/settings";
 import { ActivitySession } from "../../types/stats";
+import { isDisplaySleepPrevented } from "./presence";
 import { saveActivitySession } from "./stats";
 import { getSettings } from "./store";
 
@@ -44,7 +45,11 @@ function save(now: number): void {
 
 function tick(): void {
   const now = Date.now();
-  const lastInput = now - powerMonitor.getSystemIdleTime() * 1000;
+  // Watching a video call or a video without touching anything counts as
+  // activity
+  const lastInput = isDisplaySleepPrevented()
+    ? now
+    : now - powerMonitor.getSystemIdleTime() * 1000;
   const settings = getSettings();
   const gapMs = Math.max(settings.idleResetLengthSeconds * 1000, MIN_GAP_MS);
 

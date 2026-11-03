@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("./presence", () => ({ isDisplaySleepPrevented: () => false }));
 vi.mock("./stats", () => ({ saveActivitySession: vi.fn() }));
 vi.mock("./store", () => ({ getSettings: vi.fn() }));
 
