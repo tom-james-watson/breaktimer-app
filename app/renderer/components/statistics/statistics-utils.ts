@@ -66,6 +66,18 @@ export function startOfPeriod(days: number, now = new Date()): Date {
   return start;
 }
 
+// "Last week" for the most recent `days` days, otherwise their date range
+export function formatWeek(weeksAgo: number, days: number, now = new Date()) {
+  if (weeksAgo === 0) {
+    return "Last week";
+  }
+  const format = (date: Date) =>
+    date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const first = startOfPeriod((weeksAgo + 1) * days, now);
+  const last = startOfPeriod(weeksAgo * days + 1, now);
+  return `${format(first)} – ${format(last)}`;
+}
+
 export function countBreakEvents(
   events: BreakEvent[],
   since: Date,

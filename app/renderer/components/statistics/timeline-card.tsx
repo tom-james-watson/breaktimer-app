@@ -1,12 +1,13 @@
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { getWorkingRanges, Settings } from "../../../types/settings";
 import { ActivitySession, BreakEvent } from "../../../types/stats";
 import SettingsCard from "../settings/settings-card";
 import {
   formatDuration,
   getTimeline,
+  formatWeek,
   isWorkday,
   startOfPeriod,
   sumDuration,
@@ -18,6 +19,8 @@ interface TimelineCardProps {
   activity: ActivitySession[];
   settings: Settings;
   retentionDays: number;
+  weeksAgo: number;
+  onWeeksAgoChange: (weeksAgo: number) => void;
 }
 
 export const timelineColors: Record<TimelineKind, string> = {
@@ -41,13 +44,6 @@ function formatTime(ms: number): string {
   return new Date(ms).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
-  });
-}
-
-function formatDate(date: Date): string {
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
   });
 }
 
@@ -84,8 +80,9 @@ export default function TimelineCard({
   activity,
   settings,
   retentionDays,
+  weeksAgo,
+  onWeeksAgoChange,
 }: TimelineCardProps) {
-  const [weeksAgo, setWeeksAgo] = useState(0);
   const intervalMs = settings.breakFrequencySeconds * 1000;
 
   // Most recent day first, like the bar chart
@@ -157,7 +154,6 @@ export default function TimelineCard({
     ((offset - rangeStart) / (rangeEnd - rangeStart)) * 100;
 
   const firstDay = startOfPeriod((weeksAgo + 1) * DAYS);
-  const lastDay = startOfPeriod(weeksAgo * DAYS + 1);
 
   return (
     <SettingsCard title="Timeline">
@@ -166,21 +162,19 @@ export default function TimelineCard({
           <Button
             variant="outline"
             size="icon"
-            onClick={() => setWeeksAgo(weeksAgo + 1)}
+            onClick={() => onWeeksAgoChange(weeksAgo + 1)}
             disabled={(weeksAgo + 1) * DAYS >= retentionDays}
             aria-label="Previous week"
           >
             <ChevronLeft />
           </Button>
           <span className="text-sm font-medium">
-            {weeksAgo === 0
-              ? "Last week"
-              : `${formatDate(firstDay)} – ${formatDate(lastDay)}`}
+            {formatWeek(weeksAgo, DAYS)}
           </span>
           <Button
             variant="outline"
             size="icon"
-            onClick={() => setWeeksAgo(weeksAgo - 1)}
+            onClick={() => onWeeksAgoChange(weeksAgo - 1)}
             disabled={weeksAgo === 0}
             aria-label="Next week"
           >

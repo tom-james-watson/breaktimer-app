@@ -22,9 +22,11 @@ import { toast } from "../../toaster";
 import SettingsCard from "../settings/settings-card";
 import {
   BreakCounts,
+  formatWeek,
   getDailyBreakCounts,
   getMaxBreaks,
   isWorkday,
+  startOfPeriod,
 } from "./statistics-utils";
 import TimelineCard, { timelineColors } from "./timeline-card";
 
@@ -44,6 +46,8 @@ export default function Statistics() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [retentionDays, setRetentionDays] = useState<number | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  // Shared by the timeline and the bar chart
+  const [weeksAgo, setWeeksAgo] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -64,10 +68,14 @@ export default function Statistics() {
         isInWorkingHours(timestamp - (durationMs ?? 0), settings) &&
         isInWorkingHours(timestamp, settings),
     );
-    return getDailyBreakCounts(events, CHART_DAYS)
+    return getDailyBreakCounts(
+      events,
+      CHART_DAYS,
+      startOfPeriod(weeksAgo * CHART_DAYS + 1),
+    )
       .filter(({ date }) => isWorkday(date, settings))
       .reverse();
-  }, [stats, settings]);
+  }, [stats, settings, weeksAgo]);
 
   if (stats === null || settings === null || retentionDays === null) {
     return null;
@@ -110,9 +118,11 @@ export default function Statistics() {
           activity={stats.activity}
           settings={settings}
           retentionDays={retentionDays}
+          weeksAgo={weeksAgo}
+          onWeeksAgoChange={setWeeksAgo}
         />
 
-        <SettingsCard title="Last week">
+        <SettingsCard title={formatWeek(weeksAgo, CHART_DAYS)}>
           <div className="space-y-2">
             {daily.map(({ date, counts }) => {
               const total = categories.reduce(

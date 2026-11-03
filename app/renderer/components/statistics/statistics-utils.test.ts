@@ -7,6 +7,7 @@ import {
 import { BreakEvent, BreakEventType } from "../../../types/stats";
 import {
   countBreakEvents,
+  formatWeek,
   getDailyBreakCounts,
   getMaxBreaks,
   getTimeline,
@@ -49,6 +50,26 @@ describe("getDailyBreakCounts", () => {
     expect(daily.map((d) => d.date.getDate())).toEqual([19, 20, 21]);
     expect(daily.map((d) => d.counts.taken)).toEqual([1, 0, 1]);
     expect(daily.map((d) => d.counts.away)).toEqual([0, 1, 1]);
+  });
+
+  it("counts an earlier week when given its last day", () => {
+    const daily = getDailyBreakCounts(events, 7, startOfPeriod(8, now));
+
+    expect(daily.map((d) => d.date.getDate())).toEqual([
+      8, 9, 10, 11, 12, 13, 14,
+    ]);
+    expect(daily.map((d) => d.counts.taken)).toEqual([0, 0, 1, 0, 0, 0, 0]);
+  });
+});
+
+describe("formatWeek", () => {
+  it("names the current week and dates earlier ones", () => {
+    const format = (date: Date) =>
+      date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    expect(formatWeek(0, 7, now)).toBe("Last week");
+    expect(formatWeek(1, 7, now)).toBe(
+      `${format(new Date(2026, 9, 8))} – ${format(new Date(2026, 9, 14))}`,
+    );
   });
 });
 
