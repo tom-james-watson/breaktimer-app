@@ -199,7 +199,7 @@ export default function Statistics() {
           <DialogHeader className="text-left">
             <DialogTitle>Clear statistics?</DialogTitle>
             <DialogDescription>
-              All recorded breaks will be permanently deleted.
+              All recorded breaks and activity will be permanently deleted.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
