@@ -5,24 +5,6 @@ import {
   BreakEventType,
 } from "../../../types/stats";
 
-export interface BreakCounts {
-  taken: number;
-  away: number;
-}
-
-export interface DailyBreakCounts {
-  date: Date;
-  counts: BreakCounts;
-}
-
-const emptyCounts = (): BreakCounts => ({ taken: 0, away: 0 });
-
-// Events of types that are no longer recorded have no key and are ignored
-const countKeys: Record<string, keyof BreakCounts | undefined> = {
-  [BreakEventType.Completed]: "taken",
-  [BreakEventType.Away]: "away",
-};
-
 // Days switched off in the working hours settings. Every day is a workday when
 // working hours are disabled.
 export function isWorkday(date: Date, settings: Settings): boolean {
@@ -31,26 +13,6 @@ export function isWorkday(date: Date, settings: Settings): boolean {
   }
   // daysConfig starts on Monday, getDay() on Sunday
   return settings[daysConfig[(date.getDay() + 6) % 7].key].enabled;
-}
-
-// The most breaks BreakTimer could prompt for on a day: one per break interval
-// plus break length within that day's working hours
-export function getMaxBreaks(date: Date, settings: Settings): number {
-  let workingSeconds = 24 * 60 * 60;
-  if (settings.workingHoursEnabled) {
-    const { enabled, ranges } =
-      settings[daysConfig[(date.getDay() + 6) % 7].key];
-    workingSeconds = enabled
-      ? ranges.reduce(
-          (sum, { fromMinutes, toMinutes }) =>
-            sum + (toMinutes - fromMinutes) * 60,
-          0,
-        )
-      : 0;
-  }
-  const cycleSeconds =
-    settings.breakFrequencySeconds + settings.breakLengthSeconds;
-  return cycleSeconds > 0 ? Math.floor(workingSeconds / cycleSeconds) : 0;
 }
 
 export function startOfDay(date: Date): Date {
@@ -76,36 +38,6 @@ export function formatWeek(weeksAgo: number, days: number, now = new Date()) {
   const first = startOfPeriod((weeksAgo + 1) * days, now);
   const last = startOfPeriod(weeksAgo * days + 1, now);
   return `${format(first)} – ${format(last)}`;
-}
-
-export function countBreakEvents(
-  events: BreakEvent[],
-  since: Date,
-  until?: Date,
-): BreakCounts {
-  const counts = emptyCounts();
-  for (const event of events) {
-    if (event.timestamp < since.getTime()) continue;
-    if (until && event.timestamp >= until.getTime()) continue;
-    const key = countKeys[event.type];
-    if (key) counts[key]++;
-  }
-  return counts;
-}
-
-export function getDailyBreakCounts(
-  events: BreakEvent[],
-  days: number,
-  now = new Date(),
-): DailyBreakCounts[] {
-  const result: DailyBreakCounts[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const date = startOfPeriod(i + 1, now);
-    const next = new Date(date);
-    next.setDate(next.getDate() + 1);
-    result.push({ date, counts: countBreakEvents(events, date, next) });
-  }
-  return result;
 }
 
 export type TimelineKind = "within" | "over" | "taken" | "away";

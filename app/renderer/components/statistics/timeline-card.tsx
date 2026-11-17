@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { getWorkingRanges, Settings } from "../../../types/settings";
 import { ActivitySession, BreakEvent } from "../../../types/stats";
 import SettingsCard from "../settings/settings-card";
@@ -19,11 +19,9 @@ interface TimelineCardProps {
   activity: ActivitySession[];
   settings: Settings;
   retentionDays: number;
-  weeksAgo: number;
-  onWeeksAgoChange: (weeksAgo: number) => void;
 }
 
-export const timelineColors: Record<TimelineKind, string> = {
+const timelineColors: Record<TimelineKind, string> = {
   within: "bg-emerald-500",
   over: "bg-rose-500",
   taken: "bg-blue-500",
@@ -80,12 +78,11 @@ export default function TimelineCard({
   activity,
   settings,
   retentionDays,
-  weeksAgo,
-  onWeeksAgoChange,
 }: TimelineCardProps) {
+  const [weeksAgo, setWeeksAgo] = useState(0);
   const intervalMs = settings.breakFrequencySeconds * 1000;
 
-  // Most recent day first, like the bar chart
+  // Most recent day first
   const days = useMemo(
     () =>
       Array.from({ length: DAYS }, (_, i) =>
@@ -162,7 +159,7 @@ export default function TimelineCard({
           <Button
             variant="outline"
             size="icon"
-            onClick={() => onWeeksAgoChange(weeksAgo + 1)}
+            onClick={() => setWeeksAgo(weeksAgo + 1)}
             disabled={(weeksAgo + 1) * DAYS >= retentionDays}
             aria-label="Previous week"
           >
@@ -174,7 +171,7 @@ export default function TimelineCard({
           <Button
             variant="outline"
             size="icon"
-            onClick={() => onWeeksAgoChange(weeksAgo - 1)}
+            onClick={() => setWeeksAgo(weeksAgo - 1)}
             disabled={weeksAgo === 0}
             aria-label="Next week"
           >
@@ -204,12 +201,6 @@ export default function TimelineCard({
                   />
                 ))}
               </div>
-              <span
-                className="w-14 text-right tabular-nums text-muted-foreground"
-                title="Time worked past your break interval"
-              >
-                {over > 0 ? formatDuration(over) : "–"}
-              </span>
 
               <div className="pointer-events-none absolute top-full left-13 z-10 mt-1 hidden w-64 rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-md group-hover:block">
                 <div className="mb-2 font-medium">
@@ -280,7 +271,6 @@ export default function TimelineCard({
                 </span>
               ))}
             </div>
-            <span className="w-14" />
           </div>
         </div>
 
