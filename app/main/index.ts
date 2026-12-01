@@ -3,7 +3,7 @@ import electronDebug from "electron-debug";
 import log from "electron-log";
 import { autoUpdater } from "electron-updater";
 import { setAutoLauch } from "./lib/auto-launch";
-import { initBreaks } from "./lib/breaks";
+import { initBreaks, isHavingBreak } from "./lib/breaks";
 import "./lib/ipc";
 import { showNotification } from "./lib/notifications";
 import { getAppInitialized } from "./lib/store";
@@ -110,6 +110,13 @@ if (
 // Don't exit on close all windows - live in tray
 app.on("window-all-closed", () => {
   // Pass
+});
+
+// Prevent quitting while a break is active
+app.on("before-quit", (event) => {
+  if (isHavingBreak()) {
+    event.preventDefault();
+  }
 });
 
 app.on("ready", async () => {

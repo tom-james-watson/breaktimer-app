@@ -7,6 +7,7 @@ import { getSettings } from "./store";
 let settingsWindow: BrowserWindow | null = null;
 let soundsWindow: BrowserWindow | null = null;
 let breakWindows: BrowserWindow[] = [];
+let allowBreakWindowsClose = false;
 
 const getBrowserWindowUrl = (
   page: "settings" | "sounds" | "break",
@@ -98,6 +99,7 @@ export function createSoundsWindow(): void {
 }
 
 export function createBreakWindows(): void {
+  allowBreakWindowsClose = false;
   const settings = getSettings();
 
   let buttonCount = 1;
@@ -121,6 +123,8 @@ export function createBreakWindows(): void {
       height: notificationHeight,
       resizable: false,
       focusable: false,
+      skipTaskbar: true,
+      closable: false,
       transparent: true,
       hasShadow: false,
       webPreferences: {
@@ -130,7 +134,7 @@ export function createBreakWindows(): void {
     });
 
     breakWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    breakWindow.setAlwaysOnTop(true);
+    breakWindow.setAlwaysOnTop(true, "screen-saver");
     breakWindow.setFullScreenable(false);
     breakWindow.moveTop();
 
@@ -141,6 +145,30 @@ export function createBreakWindows(): void {
     }
 
     breakWindow.loadURL(getBrowserWindowUrl("break", windowIndex));
+
+    breakWindow.webContents.on("before-input-event", (event, input) => {
+      const key = input.key.toLowerCase();
+      if (
+        (input.alt && key === "f4") ||
+        ((input.meta || input.control) && (key === "q" || key === "w")) ||
+        input.key === "Escape"
+      ) {
+        event.preventDefault();
+      }
+    });
+
+    breakWindow.on("blur", () => {
+      if (!breakWindow.isDestroyed() && !allowBreakWindowsClose) {
+        breakWindow.setAlwaysOnTop(true, "screen-saver");
+        breakWindow.moveTop();
+      }
+    });
+
+    breakWindow.on("close", (event) => {
+      if (!allowBreakWindowsClose) {
+        event.preventDefault();
+      }
+    });
 
     breakWindow.on("ready-to-show", () => {
       if (!breakWindow) {
@@ -158,9 +186,11 @@ export function createBreakWindows(): void {
         app.hide();
       }
 
+      allowBreakWindowsClose = true;
       for (const win of breakWindows) {
         if (!win.isDestroyed()) {
           try {
+            win.setClosable(true);
             win.close();
           } catch (err) {
             log.warn(err);
@@ -175,10 +205,49 @@ export function createBreakWindows(): void {
   }
 }
 
+export function allowCloseBreakWindows(): void {
+  allowBreakWindowsClose = true;
+  for (const win of breakWindows) {
+    if (!win.isDestroyed()) {
+      win.setClosable(true);
+    }
+  }
+}
+
+export function resizeBreakWindow(window: BrowserWindow): void {
+  const display = screen.getDisplayNearestPoint(window.getBounds());
+  const settings = getSettings();
+
+  if (settings.showBackdrop) {
+    // Fullscreen for backdrop mode
+    window.setSize(display.bounds.width, display.bounds.height);
+    window.setPosition(display.bounds.x, display.bounds.y);
+    window.setAlwaysOnTop(true, "screen-saver");
+    window.setFocusable(true);
+    window.moveTop();
+    if (breakWindows[0] === window) {
+      window.focus();
+    }
+  } else {
+    // Centered window for no backdrop mode
+    const windowWidth = 500;
+    const windowHeight = 300;
+    const centerX =
+      display.bounds.x + display.bounds.width / 2 - windowWidth / 2;
+    const centerY =
+      display.bounds.y + display.bounds.height / 2 - windowHeight / 2;
+
+    window.setSize(windowWidth, windowHeight);
+    window.setPosition(centerX, centerY);
+    window.setAlwaysOnTop(true, "screen-saver");
+  }
+}
+
 export function closeBreakWindows(): void {
   const firstWin = breakWindows[0];
   if (!firstWin) return;
-  if (!firstWin.closable) return;
+
+  allowCloseBreakWindows();
 
   // The window's `.close` cleanup function will do everything else we need
   firstWin.close();
