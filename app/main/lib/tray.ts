@@ -18,7 +18,7 @@ import {
   setDisableEndTime,
   setSettings,
 } from "./store";
-import { closeBreakWindows, createSettingsWindow } from "./windows";
+import { createSettingsWindow } from "./windows";
 
 let tray: Tray;
 let lastMinsLeft = 0;
@@ -138,11 +138,13 @@ export function buildTray(): void {
   }
 
   const setBreaksEnabled = (breaksEnabled: boolean): void => {
+    if (!breaksEnabled && isHavingBreak()) {
+      return;
+    }
+
     if (breaksEnabled) {
       log.info("Enabled breaks");
       setDisableEndTime(null);
-    } else if (isHavingBreak()) {
-      closeBreakWindows();
     }
 
     settings = getSettings();
@@ -151,11 +153,13 @@ export function buildTray(): void {
   };
 
   const disableIndefinitely = (): void => {
+    if (isHavingBreak()) return;
     log.info("Disabled breaks indefinitely");
     setBreaksEnabled(false);
   };
 
   const disableBreaksFor = (duration: number): void => {
+    if (isHavingBreak()) return;
     const minutes = Math.floor(duration / 60000);
     const hours = Math.floor(minutes / 60);
     const displayMinutes = minutes % 60;
@@ -181,7 +185,13 @@ export function buildTray(): void {
     });
   };
 
+  const openSettings = (): void => {
+    if (isHavingBreak()) return;
+    createSettingsWindow();
+  };
+
   const quit = (): void => {
+    if (isHavingBreak()) return;
     setTimeout(() => {
       app.exit(0);
     });
@@ -240,6 +250,7 @@ export function buildTray(): void {
     },
     {
       label: "Disable...",
+      enabled: !havingBreak,
       submenu: [
         { label: "Indefinitely", click: disableIndefinitely },
         { label: "30 minutes", click: () => disableBreaksFor(30 * 60 * 1000) },
@@ -273,9 +284,9 @@ export function buildTray(): void {
       },
     },
     { type: "separator" },
-    { label: "Settings...", click: createSettingsWindow },
+    { label: "Settings...", enabled: !havingBreak, click: openSettings },
     { label: "About...", click: createAboutWindow },
-    { label: "Quit", click: quit },
+    { label: "Quit", enabled: !havingBreak, click: quit },
   ]);
 
   // Call this again for Linux because we modified the context menu
