@@ -9,63 +9,34 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
-const DEFAULT_RETENTION_DAYS = 30;
 
 // Statistics live in their own file next to the settings file and never leave
 // the device.
 const statsStore = new Store<StatsData & { retentionDays: number }>({
   name: "statistics",
-  defaults: { events: [], activity: [], retentionDays: DEFAULT_RETENTION_DAYS },
+  defaults: { events: [], activity: [], retentionDays: 30 },
 });
 
-let pruneInterval: NodeJS.Timeout;
-
-export function filterExpiredEvents(
-  events: BreakEvent[],
-  retentionDays: number,
-  now = Date.now(),
-): BreakEvent[] {
-  const cutoff = now - retentionDays * DAY_MS;
-  return events.filter((event) => event.timestamp >= cutoff);
-}
-
-export function filterExpiredActivity(
-  activity: ActivitySession[],
-  retentionDays: number,
-  now = Date.now(),
-): ActivitySession[] {
-  const cutoff = now - retentionDays * DAY_MS;
-  return activity.filter((session) => session.end >= cutoff);
-}
-
-export function pruneBreakEvents(): BreakEvent[] {
+// Deletes everything older than the retention period
+function pruneStats(): StatsData {
+  const cutoff = Date.now() - getRetentionDays() * DAY_MS;
   const events = statsStore.get("events");
-  const retained = filterExpiredEvents(events, getRetentionDays());
-
-  if (retained.length !== events.length) {
-    log.info(
-      `Pruned break statistics [removed=${events.length - retained.length}]`,
-    );
-    statsStore.set("events", retained);
-  }
-
-  return retained;
-}
-
-function pruneActivity(): ActivitySession[] {
   const activity = statsStore.get("activity");
-  const retained = filterExpiredActivity(activity, getRetentionDays());
+  const keptEvents = events.filter((event) => event.timestamp >= cutoff);
+  const keptActivity = activity.filter((session) => session.end >= cutoff);
 
-  if (retained.length !== activity.length) {
-    statsStore.set("activity", retained);
+  if (
+    keptEvents.length !== events.length ||
+    keptActivity.length !== activity.length
+  ) {
+    log.info(
+      `Pruned statistics [events=${events.length - keptEvents.length}] [activity=${activity.length - keptActivity.length}]`,
+    );
+    statsStore.set("events", keptEvents);
+    statsStore.set("activity", keptActivity);
   }
 
-  return retained;
-}
-
-function pruneStats(): void {
-  pruneBreakEvents();
-  pruneActivity();
+  return { events: keptEvents, activity: keptActivity };
 }
 
 export function recordBreakEvent(
@@ -77,24 +48,25 @@ export function recordBreakEvent(
     event.durationMs = Math.round(durationMs);
   }
 
-  statsStore.set("events", [...pruneBreakEvents(), event]);
+  statsStore.set("events", [...statsStore.get("events"), event]);
 }
 
 // Sessions are identified by their start time, so an ongoing session is
 // updated in place
 export function saveActivitySession(session: ActivitySession): void {
-  const activity = pruneActivity();
+  const activity = statsStore.get("activity");
   const last = activity[activity.length - 1];
 
-  if (last && last.start === session.start) {
-    statsStore.set("activity", [...activity.slice(0, -1), { ...session }]);
-  } else {
-    statsStore.set("activity", [...activity, { ...session }]);
-  }
+  statsStore.set(
+    "activity",
+    last?.start === session.start
+      ? [...activity.slice(0, -1), session]
+      : [...activity, session],
+  );
 }
 
 export function getStats(): StatsData {
-  return { events: pruneBreakEvents(), activity: pruneActivity() };
+  return pruneStats();
 }
 
 export function getRetentionDays(): number {
@@ -107,18 +79,13 @@ export function setRetentionDays(retentionDays: number): void {
   pruneStats();
 }
 
-export function clearBreakEvents(): void {
-  log.info("Cleared break statistics");
+export function clearStats(): void {
+  log.info("Cleared statistics");
   statsStore.set("events", []);
   statsStore.set("activity", []);
 }
 
 export function initStats(): void {
   pruneStats();
-
-  if (pruneInterval) {
-    clearInterval(pruneInterval);
-  }
-
-  pruneInterval = setInterval(pruneStats, PRUNE_INTERVAL_MS);
+  setInterval(pruneStats, PRUNE_INTERVAL_MS);
 }

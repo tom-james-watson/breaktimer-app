@@ -13,7 +13,7 @@ import {
   wasStartedFromTray,
 } from "./breaks";
 import {
-  clearBreakEvents,
+  clearStats,
   getStats,
   getRetentionDays,
   setRetentionDays,
@@ -116,7 +116,7 @@ ipcMain.handle(
 
 ipcMain.handle(IpcChannel.StatsClear, (): void => {
   log.info(IpcChannel.StatsClear);
-  clearBreakEvents();
+  clearStats();
 });
 
 ipcMain.handle(IpcChannel.BreakLengthGet, (): number => {
