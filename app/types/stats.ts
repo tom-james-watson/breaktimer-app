@@ -1,6 +1,7 @@
 export enum BreakEventType {
   Completed = "COMPLETED",
-  // Break auto-detected because the user was idle or the computer was asleep
+  // Time away detected because the user was idle, locked the screen or the
+  // computer was asleep
   Away = "AWAY",
 }
 
@@ -8,7 +9,7 @@ export interface BreakEvent {
   type: BreakEventType;
   // Unix timestamp in milliseconds
   timestamp: number;
-  // Only recorded for breaks that were actually started
+  // Not recorded for notification breaks
   durationMs?: number;
 }
 
