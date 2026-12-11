@@ -26,6 +26,12 @@ export function getWeek(weeksAgo: number, now = new Date()): Date[] {
   });
 }
 
+// The oldest week, counted back from the one ending today, that still has
+// statistics in it
+export function getOldestWeek(retentionDays: number): number {
+  return Math.ceil(retentionDays / 7) - 1;
+}
+
 export function formatWeek(weeksAgo: number, now = new Date()): string {
   if (weeksAgo === 0) {
     return "Last week";

@@ -7,6 +7,7 @@ import SettingsCard from "../settings/settings-card";
 import {
   formatDuration,
   formatWeek,
+  getOldestWeek,
   getTimeline,
   getTimeOfDay,
   getWeek,
@@ -143,7 +144,10 @@ export default function TimelineCard({
   settings,
   retentionDays,
 }: TimelineCardProps) {
-  const [weeksAgo, setWeeksAgo] = useState(0);
+  const [selectedWeek, setSelectedWeek] = useState(0);
+  // Shortening the retention period can delete the selected week
+  const oldestWeek = getOldestWeek(retentionDays);
+  const weeksAgo = Math.min(selectedWeek, oldestWeek);
 
   const days = useMemo(
     () =>
@@ -203,8 +207,8 @@ export default function TimelineCard({
           <Button
             variant="outline"
             size="icon"
-            onClick={() => setWeeksAgo(weeksAgo + 1)}
-            disabled={(weeksAgo + 1) * 7 >= retentionDays}
+            onClick={() => setSelectedWeek(weeksAgo + 1)}
+            disabled={weeksAgo === oldestWeek}
             aria-label="Previous week"
           >
             <ChevronLeft />
@@ -213,7 +217,7 @@ export default function TimelineCard({
           <Button
             variant="outline"
             size="icon"
-            onClick={() => setWeeksAgo(weeksAgo - 1)}
+            onClick={() => setSelectedWeek(weeksAgo - 1)}
             disabled={weeksAgo === 0}
             aria-label="Next week"
           >

@@ -7,6 +7,7 @@ import {
 import { BreakEventType } from "../../../types/stats";
 import {
   formatWeek,
+  getOldestWeek,
   getTimeline,
   getTimeOfDay,
   getWeek,
@@ -28,6 +29,15 @@ describe("getWeek", () => {
 
   it("crosses month boundaries", () => {
     expect(getWeek(3, now)[6]).toEqual(new Date(2026, 8, 24));
+  });
+});
+
+describe("getOldestWeek", () => {
+  it("stops at the week holding the oldest kept day", () => {
+    expect(getOldestWeek(7)).toBe(0);
+    expect(getOldestWeek(14)).toBe(1);
+    expect(getOldestWeek(30)).toBe(4);
+    expect(getOldestWeek(365)).toBe(52);
   });
 });
 
