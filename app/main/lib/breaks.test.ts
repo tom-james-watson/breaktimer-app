@@ -222,3 +222,52 @@ describe("away breaks", () => {
     expect(awayCalls()).toHaveLength(0);
   });
 });
+
+describe("completed breaks", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    vi.clearAllMocks();
+    harness.settings = { ...defaultSettings };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("records breaks taken within working hours", async () => {
+    vi.setSystemTime(new Date(2026, 7, 24, 10));
+    const breaks = await import("./breaks.js");
+
+    breaks.startBreakNow();
+    breaks.completeBreakTracking(30 * 1000);
+    breaks.startBreakNow();
+    breaks.completeBreakTracking(2 * 60 * 1000);
+
+    expect(harness.recordBreakEvent.mock.calls).toEqual([
+      [BreakEventType.Completed, 2 * 60 * 1000],
+    ]);
+  });
+
+  it("records notification breaks without a duration", async () => {
+    vi.setSystemTime(new Date(2026, 7, 24, 10));
+    harness.settings.notificationType = NotificationType.Notification;
+    const breaks = await import("./breaks.js");
+
+    breaks.startBreakNow();
+
+    expect(harness.recordBreakEvent.mock.calls).toEqual([
+      [BreakEventType.Completed],
+    ]);
+  });
+
+  it("ignores breaks started from the tray outside working hours", async () => {
+    vi.setSystemTime(new Date(2026, 7, 22, 10));
+    const breaks = await import("./breaks.js");
+
+    breaks.startBreakNow();
+    breaks.completeBreakTracking(2 * 60 * 1000);
+
+    expect(harness.recordBreakEvent).not.toHaveBeenCalled();
+  });
+});
