@@ -130,7 +130,7 @@ function DayTooltip({
           />
           <div className="pt-1 text-xs text-muted-foreground">
             {formatTime(segments[0].start)} –{" "}
-            {formatTime(segments[segments.length - 1].end)}
+            {formatTime(Math.max(...segments.map(({ end }) => end)))}
           </div>
         </div>
       )}
