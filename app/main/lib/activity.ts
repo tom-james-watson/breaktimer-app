@@ -68,6 +68,11 @@ function tick(): void {
 
   const next = updateActivitySession(current, lastInput, gapMs);
   const isNewSession = next.start !== current?.start;
+  // Coming back from sleep or between ticks skips the branch above, so save
+  // the end of the previous session before replacing it
+  if (isNewSession && unsaved) {
+    save(now);
+  }
   current = next;
   unsaved = true;
 
