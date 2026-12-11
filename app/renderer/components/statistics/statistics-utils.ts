@@ -1,43 +1,39 @@
-import { daysConfig, Settings } from "../../../types/settings";
 import {
   ActivitySession,
   BreakEvent,
   BreakEventType,
 } from "../../../types/stats";
 
-// Days switched off in the working hours settings. Every day is a workday when
-// working hours are disabled.
-export function isWorkday(date: Date, settings: Settings): boolean {
-  if (!settings.workingHoursEnabled) {
-    return true;
-  }
-  // daysConfig starts on Monday, getDay() on Sunday
-  return settings[daysConfig[(date.getDay() + 6) % 7].key].enabled;
-}
-
-export function startOfDay(date: Date): Date {
+function startOfDay(date: Date): Date {
   const start = new Date(date);
   start.setHours(0, 0, 0, 0);
   return start;
 }
 
-// Start of the local day `days - 1` days ago, so that `days = 1` means today.
-export function startOfPeriod(days: number, now = new Date()): Date {
-  const start = startOfDay(now);
-  start.setDate(start.getDate() - (days - 1));
-  return start;
+function endOfDay(date: Date): Date {
+  const end = startOfDay(date);
+  end.setDate(end.getDate() + 1);
+  return end;
 }
 
-// "Last week" for the most recent `days` days, otherwise their date range
-export function formatWeek(weeksAgo: number, days: number, now = new Date()) {
+// The seven days of the week `weeksAgo` weeks before the one ending today,
+// most recent first
+export function getWeek(weeksAgo: number, now = new Date()): Date[] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = startOfDay(now);
+    day.setDate(day.getDate() - weeksAgo * 7 - i);
+    return day;
+  });
+}
+
+export function formatWeek(weeksAgo: number, now = new Date()): string {
   if (weeksAgo === 0) {
     return "Last week";
   }
   const format = (date: Date) =>
     date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const first = startOfPeriod((weeksAgo + 1) * days, now);
-  const last = startOfPeriod(weeksAgo * days + 1, now);
-  return `${format(first)} – ${format(last)}`;
+  const week = getWeek(weeksAgo, now);
+  return `${format(week[6])} – ${format(week[0])}`;
 }
 
 export type TimelineKind = "within" | "over" | "taken" | "away";
@@ -47,12 +43,6 @@ export interface TimelineSegment {
   // Unix timestamps in milliseconds
   start: number;
   end: number;
-}
-
-export function endOfDay(date: Date): Date {
-  const end = startOfDay(date);
-  end.setDate(end.getDate() + 1);
-  return end;
 }
 
 // Splits a day into time worked within the break interval, time worked past
@@ -69,16 +59,15 @@ export function getTimeline(
   const dayStart = startOfDay(day).getTime();
   const dayEnd = endOfDay(day).getTime();
 
+  // Earlier builds also saved skipped and snoozed breaks
   const breaks = events
     .filter(
       (event) =>
         event.type === BreakEventType.Completed ||
         event.type === BreakEventType.Away,
     )
-    .map((event) => ({
-      kind: (event.type === BreakEventType.Completed
-        ? "taken"
-        : "away") as TimelineKind,
+    .map((event): TimelineSegment => ({
+      kind: event.type === BreakEventType.Completed ? "taken" : "away",
       start: event.timestamp - (event.durationMs ?? 0),
       end: event.timestamp,
     }))

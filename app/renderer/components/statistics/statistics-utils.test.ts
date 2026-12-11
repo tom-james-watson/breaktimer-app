@@ -8,7 +8,7 @@ import { BreakEventType } from "../../../types/stats";
 import {
   formatWeek,
   getTimeline,
-  isWorkday,
+  getWeek,
   sumDuration,
 } from "./statistics-utils";
 
@@ -16,12 +16,26 @@ const now = new Date(2026, 9, 21, 15, 0);
 const at = (day: number, hour: number) =>
   new Date(2026, 9, day, hour, 0).getTime();
 
+describe("getWeek", () => {
+  it("lists the week's days from the most recent", () => {
+    expect(getWeek(0, now)).toEqual(
+      [21, 20, 19, 18, 17, 16, 15].map((day) => new Date(2026, 9, day)),
+    );
+    expect(getWeek(2, now)[0]).toEqual(new Date(2026, 9, 7));
+    expect(getWeek(2, now)[6]).toEqual(new Date(2026, 9, 1));
+  });
+
+  it("crosses month boundaries", () => {
+    expect(getWeek(3, now)[6]).toEqual(new Date(2026, 8, 24));
+  });
+});
+
 describe("formatWeek", () => {
   it("names the current week and dates earlier ones", () => {
     const format = (date: Date) =>
       date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    expect(formatWeek(0, 7, now)).toBe("Last week");
-    expect(formatWeek(1, 7, now)).toBe(
+    expect(formatWeek(0, now)).toBe("Last week");
+    expect(formatWeek(1, now)).toBe(
       `${format(new Date(2026, 9, 8))} – ${format(new Date(2026, 9, 14))}`,
     );
   });
@@ -105,6 +119,23 @@ describe("getTimeline", () => {
     expect(sumDuration(segments, "away")).toBe(30 * min);
   });
 
+  it("ignores break types saved by earlier builds", () => {
+    const segments = getTimeline(
+      [
+        {
+          type: "SKIPPED" as BreakEventType,
+          timestamp: t(10),
+          durationMs: 5 * min,
+        },
+      ],
+      [],
+      now,
+      55 * min,
+    );
+
+    expect(segments).toEqual([]);
+  });
+
   it("clips sessions to the selected day", () => {
     const segments = getTimeline(
       [],
@@ -117,24 +148,6 @@ describe("getTimeline", () => {
       ["within", t(0), t(0, 25)],
       ["over", t(0, 25), t(1, 30)],
     ]);
-  });
-});
-
-describe("isWorkday", () => {
-  // 24 and 25 October 2026 are a Saturday and a Sunday
-  const friday = new Date(2026, 9, 23);
-  const saturday = new Date(2026, 9, 24);
-  const sunday = new Date(2026, 9, 25);
-
-  it("follows the days enabled in working hours", () => {
-    expect(isWorkday(friday, defaultSettings)).toBe(true);
-    expect(isWorkday(saturday, defaultSettings)).toBe(false);
-    expect(isWorkday(sunday, defaultSettings)).toBe(false);
-  });
-
-  it("treats every day as a workday when working hours are off", () => {
-    const settings = { ...defaultSettings, workingHoursEnabled: false };
-    expect(isWorkday(sunday, settings)).toBe(true);
   });
 });
 

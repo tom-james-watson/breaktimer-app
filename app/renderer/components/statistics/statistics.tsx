@@ -30,9 +30,14 @@ export default function Statistics() {
 
   useEffect(() => {
     (async () => {
-      setStats((await ipcRenderer.invokeGetStats()) as StatsData);
-      setSettings((await ipcRenderer.invokeGetSettings()) as Settings);
-      setRetentionDays(await ipcRenderer.invokeGetStatsRetention());
+      const [stats, settings, retentionDays] = await Promise.all([
+        ipcRenderer.invokeGetStats() as Promise<StatsData>,
+        ipcRenderer.invokeGetSettings() as Promise<Settings>,
+        ipcRenderer.invokeGetStatsRetention(),
+      ]);
+      setStats(stats);
+      setSettings(settings);
+      setRetentionDays(retentionDays);
     })();
   }, []);
 

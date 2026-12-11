@@ -6,12 +6,12 @@ import { ActivitySession, BreakEvent } from "../../../types/stats";
 import SettingsCard from "../settings/settings-card";
 import {
   formatDuration,
-  getTimeline,
   formatWeek,
-  isWorkday,
-  startOfPeriod,
+  getTimeline,
+  getWeek,
   sumDuration,
   TimelineKind,
+  TimelineSegment,
 } from "./statistics-utils";
 
 interface TimelineCardProps {
@@ -35,7 +35,6 @@ const legend: { kind: TimelineKind; label: string }[] = [
   { kind: "away", label: "Away" },
 ];
 
-const DAYS = 7;
 const HOUR_MS = 60 * 60 * 1000;
 
 function formatTime(ms: number): string {
@@ -73,6 +72,62 @@ function TooltipRow({
   );
 }
 
+function DayTooltip({
+  date,
+  segments,
+}: {
+  date: Date;
+  segments: TimelineSegment[];
+}) {
+  const within = sumDuration(segments, "within");
+  const over = sumDuration(segments, "over");
+
+  return (
+    <div className="pointer-events-none absolute top-full left-13 z-10 mt-1 hidden w-64 rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-md group-hover:block">
+      <div className="mb-2 font-medium">
+        {date.toLocaleDateString(undefined, {
+          weekday: "long",
+          month: "short",
+          day: "numeric",
+        })}
+      </div>
+      {segments.length === 0 ? (
+        <div className="text-muted-foreground">No activity recorded</div>
+      ) : (
+        <div className="space-y-1">
+          <TooltipRow label="Worked" value={within + over} />
+          <TooltipRow
+            label="Within interval"
+            value={within}
+            color={timelineColors.within}
+            indent
+          />
+          <TooltipRow
+            label="Overdue for a break"
+            value={over}
+            color={timelineColors.over}
+            indent
+          />
+          <TooltipRow
+            label="Breaks"
+            value={sumDuration(segments, "taken")}
+            color={timelineColors.taken}
+          />
+          <TooltipRow
+            label="Away"
+            value={sumDuration(segments, "away")}
+            color={timelineColors.away}
+          />
+          <div className="pt-1 text-xs text-muted-foreground">
+            {formatTime(segments[0].start)} –{" "}
+            {formatTime(segments[segments.length - 1].end)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function TimelineCard({
   events,
   activity,
@@ -80,55 +135,35 @@ export default function TimelineCard({
   retentionDays,
 }: TimelineCardProps) {
   const [weeksAgo, setWeeksAgo] = useState(0);
-  const intervalMs = settings.breakFrequencySeconds * 1000;
 
-  // Most recent day first
   const days = useMemo(
     () =>
-      Array.from({ length: DAYS }, (_, i) =>
-        startOfPeriod(weeksAgo * DAYS + 1 + i),
-      )
-        .filter((date) => isWorkday(date, settings))
-        .map((date) => {
-          const workingRanges = getWorkingRanges(date, settings);
-          const segments = getTimeline(
-            events,
-            activity,
-            date,
-            intervalMs,
-            settings.workingHoursEnabled ? workingRanges : undefined,
-          );
-          return {
-            date,
-            // Working hours stay on the axis even on days without activity
-            workingOffsets: settings.workingHoursEnabled
-              ? workingRanges.flatMap(({ start, end }) => [
-                  start - date.getTime(),
-                  end - date.getTime(),
-                ])
-              : [],
-            // Offsets from the start of the day, so all days share one axis
-            segments: segments.map((segment) => ({
-              ...segment,
-              startOffset: segment.start - date.getTime(),
-              endOffset: segment.end - date.getTime(),
-            })),
-            within: sumDuration(segments, "within"),
-            over: sumDuration(segments, "over"),
-            taken: sumDuration(segments, "taken"),
-            away: sumDuration(segments, "away"),
-          };
-        }),
-    [events, activity, intervalMs, settings, weeksAgo],
+      getWeek(weeksAgo).flatMap((date) => {
+        const workingRanges = getWorkingRanges(date, settings);
+        // Days switched off in working hours have no ranges
+        if (workingRanges.length === 0) {
+          return [];
+        }
+        // With working hours off, the interval carries over from the day before
+        const ranges = settings.workingHoursEnabled ? workingRanges : undefined;
+        const segments = getTimeline(
+          events,
+          activity,
+          date,
+          settings.breakFrequencySeconds * 1000,
+          ranges,
+        );
+        // Offsets from the start of the day, so all days share one axis.
+        // Working hours stay on the axis even on days without activity.
+        const offsets = [...(ranges ?? []), ...segments].flatMap(
+          ({ start, end }) => [start - date.getTime(), end - date.getTime()],
+        );
+        return [{ date, segments, offsets }];
+      }),
+    [events, activity, settings, weeksAgo],
   );
 
-  const offsets = days.flatMap(({ segments, workingOffsets }) => [
-    ...workingOffsets,
-    ...segments.flatMap(({ startOffset, endOffset }) => [
-      startOffset,
-      endOffset,
-    ]),
-  ]);
+  const offsets = days.flatMap((day) => day.offsets);
 
   // Whole hours around the week's working hours and activity
   const rangeStart =
@@ -150,7 +185,7 @@ export default function TimelineCard({
   const position = (offset: number) =>
     ((offset - rangeStart) / (rangeEnd - rangeStart)) * 100;
 
-  const firstDay = startOfPeriod((weeksAgo + 1) * DAYS);
+  const firstDay = getWeek(weeksAgo)[6];
 
   return (
     <SettingsCard title="Timeline">
@@ -160,14 +195,12 @@ export default function TimelineCard({
             variant="outline"
             size="icon"
             onClick={() => setWeeksAgo(weeksAgo + 1)}
-            disabled={(weeksAgo + 1) * DAYS >= retentionDays}
+            disabled={(weeksAgo + 1) * 7 >= retentionDays}
             aria-label="Previous week"
           >
             <ChevronLeft />
           </Button>
-          <span className="text-sm font-medium">
-            {formatWeek(weeksAgo, DAYS)}
-          </span>
+          <span className="text-sm font-medium">{formatWeek(weeksAgo)}</span>
           <Button
             variant="outline"
             size="icon"
@@ -180,7 +213,7 @@ export default function TimelineCard({
         </div>
 
         <div className="space-y-2">
-          {days.map(({ date, segments, within, over, taken, away }) => (
+          {days.map(({ date, segments }) => (
             <div
               key={date.toISOString()}
               className="group relative flex items-center gap-3 text-sm"
@@ -189,63 +222,20 @@ export default function TimelineCard({
                 {date.toLocaleDateString(undefined, { weekday: "short" })}
               </span>
               <div className="relative h-5 flex-1 overflow-hidden rounded-sm bg-muted">
-                {segments.map((segment) => (
-                  <div
-                    key={`${segment.kind}-${segment.start}`}
-                    className={`absolute inset-y-0 ${timelineColors[segment.kind]}`}
-                    style={{
-                      left: `${position(segment.startOffset)}%`,
-                      width: `${position(segment.endOffset) - position(segment.startOffset)}%`,
-                      minWidth: "2px",
-                    }}
-                  />
-                ))}
+                {segments.map(({ kind, start, end }) => {
+                  const left = position(start - date.getTime());
+                  const right = position(end - date.getTime());
+                  return (
+                    <div
+                      key={`${kind}-${start}`}
+                      className={`absolute inset-y-0 min-w-0.5 ${timelineColors[kind]}`}
+                      style={{ left: `${left}%`, width: `${right - left}%` }}
+                    />
+                  );
+                })}
               </div>
 
-              <div className="pointer-events-none absolute top-full left-13 z-10 mt-1 hidden w-64 rounded-md border border-border bg-popover p-3 text-popover-foreground shadow-md group-hover:block">
-                <div className="mb-2 font-medium">
-                  {date.toLocaleDateString(undefined, {
-                    weekday: "long",
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </div>
-                {segments.length === 0 ? (
-                  <div className="text-muted-foreground">
-                    No activity recorded
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    <TooltipRow label="Worked" value={within + over} />
-                    <TooltipRow
-                      label="Within interval"
-                      value={within}
-                      color={timelineColors.within}
-                      indent
-                    />
-                    <TooltipRow
-                      label="Overdue for a break"
-                      value={over}
-                      color={timelineColors.over}
-                      indent
-                    />
-                    <TooltipRow
-                      label="Breaks"
-                      value={taken}
-                      color={timelineColors.taken}
-                    />
-                    <TooltipRow
-                      label="Away"
-                      value={away}
-                      color={timelineColors.away}
-                    />
-                    <div className="pt-1 text-xs text-muted-foreground">
-                      {formatTime(segments[0].start)} –{" "}
-                      {formatTime(segments[segments.length - 1].end)}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <DayTooltip date={date} segments={segments} />
             </div>
           ))}
 
