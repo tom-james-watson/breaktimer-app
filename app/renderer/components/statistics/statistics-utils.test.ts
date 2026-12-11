@@ -8,6 +8,7 @@ import { BreakEventType } from "../../../types/stats";
 import {
   formatWeek,
   getTimeline,
+  getTimeOfDay,
   getWeek,
   sumDuration,
 } from "./statistics-utils";
@@ -38,6 +39,24 @@ describe("formatWeek", () => {
     expect(formatWeek(1, now)).toBe(
       `${format(new Date(2026, 9, 8))} – ${format(new Date(2026, 9, 14))}`,
     );
+  });
+});
+
+describe("getTimeOfDay", () => {
+  // Covers the daylight saving changes of whichever time zone the tests run in
+  const days = Array.from({ length: 366 }, (_, i) => new Date(2026, 0, 1 + i));
+
+  it("measures time by the clock, even on days the clocks change", () => {
+    for (const day of days) {
+      const nine = new Date(day);
+      nine.setHours(9);
+      const midnight = new Date(day);
+      midnight.setDate(day.getDate() + 1);
+
+      expect(getTimeOfDay(day.getTime(), day)).toBe(0);
+      expect(getTimeOfDay(nine.getTime(), day)).toBe(9 * 60 * 60 * 1000);
+      expect(getTimeOfDay(midnight.getTime(), day)).toBe(24 * 60 * 60 * 1000);
+    }
   });
 });
 

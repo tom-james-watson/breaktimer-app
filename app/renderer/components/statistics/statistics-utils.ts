@@ -36,6 +36,15 @@ export function formatWeek(weeksAgo: number, now = new Date()): string {
   return `${format(week[6])} – ${format(week[0])}`;
 }
 
+// Time since the start of `day` as shown on the clock, so that days with a
+// daylight saving change line up with the others
+export function getTimeOfDay(time: number, day: Date): number {
+  const dayStart = startOfDay(day);
+  const offsetChangeMinutes =
+    dayStart.getTimezoneOffset() - new Date(time).getTimezoneOffset();
+  return time - dayStart.getTime() + offsetChangeMinutes * 60 * 1000;
+}
+
 export type TimelineKind = "within" | "over" | "taken" | "away";
 
 export interface TimelineSegment {

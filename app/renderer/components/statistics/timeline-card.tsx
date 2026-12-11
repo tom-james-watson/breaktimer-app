@@ -8,6 +8,7 @@ import {
   formatDuration,
   formatWeek,
   getTimeline,
+  getTimeOfDay,
   getWeek,
   sumDuration,
   TimelineKind,
@@ -42,6 +43,14 @@ function formatTime(ms: number): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+// Any date without a daylight saving change will do
+function formatHour(timeOfDay: number): string {
+  return new Date(2000, 0, 1, timeOfDay / HOUR_MS).toLocaleTimeString(
+    undefined,
+    { hour: "numeric" },
+  );
 }
 
 function TooltipRow({
@@ -153,10 +162,12 @@ export default function TimelineCard({
           settings.breakFrequencySeconds * 1000,
           ranges,
         );
-        // Offsets from the start of the day, so all days share one axis.
-        // Working hours stay on the axis even on days without activity.
+        // Working hours stay on the axis even on days without activity
         const offsets = [...(ranges ?? []), ...segments].flatMap(
-          ({ start, end }) => [start - date.getTime(), end - date.getTime()],
+          ({ start, end }) => [
+            getTimeOfDay(start, date),
+            getTimeOfDay(end, date),
+          ],
         );
         return [{ date, segments, offsets }];
       }),
@@ -184,8 +195,6 @@ export default function TimelineCard({
   );
   const position = (offset: number) =>
     ((offset - rangeStart) / (rangeEnd - rangeStart)) * 100;
-
-  const firstDay = getWeek(weeksAgo)[6];
 
   return (
     <SettingsCard title="Timeline">
@@ -223,8 +232,8 @@ export default function TimelineCard({
               </span>
               <div className="relative h-5 flex-1 overflow-hidden rounded-sm bg-muted">
                 {segments.map(({ kind, start, end }) => {
-                  const left = position(start - date.getTime());
-                  const right = position(end - date.getTime());
+                  const left = position(getTimeOfDay(start, date));
+                  const right = position(getTimeOfDay(end, date));
                   return (
                     <div
                       key={`${kind}-${start}`}
@@ -254,10 +263,7 @@ export default function TimelineCard({
                   }`}
                   style={{ left: `${position(offset)}%` }}
                 >
-                  {new Date(firstDay.getTime() + offset).toLocaleTimeString(
-                    undefined,
-                    { hour: "numeric" },
-                  )}
+                  {formatHour(offset)}
                 </span>
               ))}
             </div>
