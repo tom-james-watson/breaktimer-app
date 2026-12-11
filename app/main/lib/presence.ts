@@ -3,7 +3,6 @@ import { execFile } from "child_process";
 const CHECK_INTERVAL_MS = 15 * 1000;
 
 let displaySleepPrevented = false;
-let presenceInterval: NodeJS.Timeout;
 
 // Reads the system-wide count from `pmset -g assertions`
 export function parseDisplaySleepPrevented(output: string): boolean {
@@ -29,10 +28,6 @@ export function initPresence(): void {
     return;
   }
 
-  if (presenceInterval) {
-    clearInterval(presenceInterval);
-  }
-
   check();
-  presenceInterval = setInterval(check, CHECK_INTERVAL_MS);
+  setInterval(check, CHECK_INTERVAL_MS);
 }

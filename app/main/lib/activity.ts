@@ -19,7 +19,6 @@ let powerMonitor: ActivityMonitor;
 let current: ActivitySession | null = null;
 let lastSaved = 0;
 let unsaved = false;
-let activityInterval: NodeJS.Timeout;
 
 // Returns the session that `lastInput` belongs to. A gap in input longer than
 // `gapMs` (idle, locked or asleep) starts a new session.
@@ -83,10 +82,5 @@ function tick(): void {
 
 export function initActivity(monitor?: ActivityMonitor): void {
   powerMonitor = monitor ?? require("electron").powerMonitor;
-
-  if (activityInterval) {
-    clearInterval(activityInterval);
-  }
-
-  activityInterval = setInterval(tick, TICK_MS);
+  setInterval(tick, TICK_MS);
 }
