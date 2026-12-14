@@ -50,7 +50,8 @@ export default function TimeRange({
       if (minutes >= range.toMinutes) {
         onChange({
           fromMinutes: minutes,
-          toMinutes: minutes + 30,
+          // Working hours can't run past midnight
+          toMinutes: Math.min(minutes + 30, 24 * 60 - 1),
         });
       } else {
         onChange({

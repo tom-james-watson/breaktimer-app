@@ -9,8 +9,11 @@ import {
   Settings,
   SoundType,
 } from "../../types/settings";
+import { BreakEventType } from "../../types/stats";
 import { sendIpc } from "./ipc";
 import { showNotification } from "./notifications";
+import { isDisplaySleepPrevented } from "./presence";
+import { recordBreakEvent } from "./stats";
 import { getSettings } from "./store";
 import { buildTray } from "./tray";
 import { createBreakWindows } from "./windows";
@@ -32,6 +35,11 @@ let havingBreak = false;
 let postponedCount = 0;
 let idleStart: Date | null = null;
 let lockStart: Date | null = null;
+// Start of time away (locked or asleep) that is recorded once the user is back
+let awayStart: Date | null = null;
+// End of the last time away that was handled, so overlapping idle and lock
+// periods are only counted once
+let lastAwayEnd: Date | null = null;
 let lastTick: Date | null = null;
 let startedFromTray = false;
 
@@ -82,6 +90,10 @@ export function completeBreakTracking(breakDurationMs: number): void {
   const halfRequiredDuration = requiredDurationMs / 2;
 
   if (breakDurationMs >= halfRequiredDuration) {
+    // Breaks started from the tray can fall outside working hours
+    if (checkInWorkingHours()) {
+      recordBreakEvent(BreakEventType.Completed, breakDurationMs);
+    }
     markBreakCompleted(
       `Break completed [duration=${Math.round(
         breakDurationMs / 1000,
@@ -96,6 +108,34 @@ export function completeBreakTracking(breakDurationMs: number): void {
   }
 
   currentBreakStartTime = null;
+}
+
+// Only count time away that started and ended within working hours on the same
+// day, so that evenings, nights and weekends don't show up as breaks.
+function recordAwayBreak(from: Date): void {
+  const settings = getSettings();
+  const start = moment(from);
+  const end = moment();
+
+  const overlapsHandled = lastAwayEnd !== null && from < lastAwayEnd;
+  lastAwayEnd = end.toDate();
+
+  if (
+    overlapsHandled ||
+    !start.isSame(end, "day") ||
+    !checkInWorkingHoursAt(start, settings) ||
+    !checkInWorkingHoursAt(end, settings)
+  ) {
+    return;
+  }
+
+  recordBreakEvent(BreakEventType.Away, end.diff(start));
+}
+
+function markAway(start: Date): void {
+  if (!awayStart || start < awayStart) {
+    awayStart = start;
+  }
 }
 
 function zeroPad(n: number) {
@@ -153,6 +193,7 @@ export function scheduleNextBreak(isPostpone = false): void {
 
   if (idleStart) {
     createIdleNotification();
+    recordAwayBreak(idleStart);
     idleStart = null;
     postponedCount = 0;
 
@@ -237,6 +278,9 @@ function doBreak(): void {
         settings.breakSoundVolume,
       );
     }
+    if (checkInWorkingHours()) {
+      recordBreakEvent(BreakEventType.Completed);
+    }
     markBreakCompleted("Break completed [type=notification]");
     havingBreak = false;
     scheduleNextBreak();
@@ -314,11 +358,17 @@ export function checkIdle(): boolean {
 
   lockStart = null;
 
+  if (awayStart) {
+    recordAwayBreak(awayStart);
+    awayStart = null;
+  }
+
   if (!settings.idleResetEnabled) {
     return false;
   }
 
-  return state === IdleState.Idle;
+  // Watching a video call or a video without touching anything isn't idle
+  return state === IdleState.Idle && !isDisplaySleepPrevented();
 }
 
 export function isHavingBreak(): boolean {
@@ -381,6 +431,10 @@ function tick(): void {
       // notification, so just reset the break
       lockStart = null;
       breakTime = null;
+      // Recorded once the user is back, which may be after unlocking
+      if (lastTick) {
+        markAway(lastTick);
+      }
       resetTimeSinceLastBreak("Break auto-detected via system suspension");
     } else if (
       lockStart &&
@@ -390,6 +444,7 @@ function tick(): void {
       // The computer has been locked for longer than the break period. In this
       // case, it's not particularly helpful to show an idle reset
       // notification, so unset idle start
+      markAway(idleStart ?? lockStart);
       idleStart = null;
       lockStart = null;
     } else if (secondsSinceLastTick > getIdleResetSeconds()) {

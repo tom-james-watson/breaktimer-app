@@ -2,10 +2,13 @@ import { app, shell } from "electron";
 import electronDebug from "electron-debug";
 import log from "electron-log";
 import { autoUpdater } from "electron-updater";
+import { initActivity } from "./lib/activity";
 import { setAutoLauch } from "./lib/auto-launch";
 import { initBreaks } from "./lib/breaks";
+import { initPresence } from "./lib/presence";
 import "./lib/ipc";
 import { showNotification } from "./lib/notifications";
+import { initStats } from "./lib/stats";
 import { getAppInitialized } from "./lib/store";
 import { initTray } from "./lib/tray";
 import { createSettingsWindow, createSoundsWindow } from "./lib/windows";
@@ -143,7 +146,10 @@ app.on("ready", async () => {
     // App has been initialized before, don't show settings automatically
   }
 
+  initPresence();
   initBreaks();
+  initStats();
+  initActivity();
   initTray();
   createSoundsWindow();
 
